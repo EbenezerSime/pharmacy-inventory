@@ -1,0 +1,225 @@
+{% extends 'base.html' %}
+{% block title %}Share, Install &amp; Cloud Backup — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Share, Install &amp; Cloud Backup{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title" style="font-size:16px;">Send Link to Install on Laptop, Computer or Phone</h2>
+      <div class="cell-sub">Send this link or let someone scan the QR code to open and install the app on their device.</div>
+    </div>
+    <button type="button" class="btn btn-primary pwa-install-trigger" style="display:none;" onclick="window.triggerPwaInstall()">
+      Install on This Device
+    </button>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:0;align-items:center;">
+    <div>
+      <div class="field">
+        <label for="share-link-input">Shareable App Link</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="text" id="share-link-input" value="{{ share_url }}" readonly class="mono" style="flex:1;min-width:200px;">
+          <button type="button" class="btn btn-primary" onclick="copyShareLink()">Copy Link</button>
+          <button type="button" class="btn" id="native-share-btn" style="display:none;" onclick="nativeShareLink()">Share</button>
+        </div>
+        <span id="copy-feedback" class="helptext" style="color:var(--ok);display:none;">Link copied!</span>
+      </div>
+
+      <div style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+        <div><strong>On Laptop / Computer (Chrome or Edge):</strong> Open the link and click the <strong>Install</strong> icon in the address bar (or the <strong>Install App</strong> button).</div>
+        <div style="margin-top:6px;"><strong>On Android Phone (Chrome):</strong> Open the link &rarr; tap menu (&vellip;) &rarr; <strong>Install app</strong> / <strong>Add to Home screen</strong>.</div>
+        <div style="margin-top:6px;"><strong>On iPhone / iPad (Safari):</strong> Open the link &rarr; tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong>.</div>
+        {% if '127.0.0.1' in share_url or '192.168.' in share_url or '10.' in share_url %}
+        <div style="margin-top:10px;padding:10px 12px;background:var(--warn-soft);color:var(--warn);border-radius:var(--radius-sm);font-size:12.5px;">
+          <strong>Local Wi-Fi Note:</strong> This address works on devices connected to your same Wi-Fi. To send an install link that works anywhere over the internet (and supports one-tap install on every phone), deploy to a free HTTPS host using <code class="mono">render.yaml</code> or <code class="mono">Dockerfile</code>.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);">
+      {% if share_qr_svg %}
+      <div style="background:#fff;padding:12px;border-radius:10px;border:1px solid var(--border);max-width:190px;">
+        {{ share_qr_svg|safe }}
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:8px;text-align:center;">Scan with phone camera to open &amp; install</div>
+      {% else %}
+      <div class="muted">Open <span class="mono">{{ share_url }}</span> on your device</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title" style="font-size:16px;">Automatic Cloud Backup &amp; Server Sync</h2>
+      <div class="cell-sub">Works offline in <span class="mono">{{ db_engine }}</span> and automatically backs up whenever internet is connected (zero browser storage).</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="{% url 'download_backup' %}" class="btn">Download Backup</a>
+      {% if cloud_cfg.configured %}
+      <form method="post" style="margin:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="cloud_backup">
+        <button type="submit" class="btn btn-primary">Backup to Cloud Now</button>
+      </form>
+      {% endif %}
+      {% if remote_url and token_configured %}
+      <form method="post" style="margin:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="sync">
+        <button type="submit" class="btn btn-primary">Sync Server Now</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid-3" style="margin-bottom:18px;">
+    <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+      <div class="muted" style="font-size:12px;">Runtime Mode</div>
+      <div style="font-weight:700;font-size:16px;margin-top:2px;">
+        {% if app_mode == 'online' %}Online Server{% else %}Offline Local{% endif %}
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:4px;">Node: <span class="mono">{{ sync_node_name }}</span> · DB: <span class="mono">{{ db_engine }}</span></div>
+    </div>
+
+    <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+      <div class="muted" style="font-size:12px;">Cloud Storage Auto-Backup</div>
+      <div style="font-weight:700;font-size:16px;margin-top:2px;">
+        {% if not cloud_cfg.configured %}
+          <span class="badge badge-muted">Not Configured</span>
+        {% elif sync_state.last_cloud_backup_status == 'OK' %}
+          <span class="badge badge-ok">Backed Up</span>
+        {% elif sync_state.last_cloud_backup_status == 'OFFLINE' %}
+          <span class="badge badge-warn">Waiting for Internet</span>
+        {% elif sync_state.last_cloud_backup_status == 'ERROR' %}
+          <span class="badge badge-danger">Error</span>
+        {% else %}
+          <span class="badge badge-info">Ready</span>
+        {% endif %}
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:4px;">
+        {% if sync_state.last_cloud_backup_at %}{{ sync_state.last_cloud_backup_at|date:"Y-m-d H:i" }} · {% endif %}
+        {{ sync_state.last_cloud_backup_summary|default:"Configure S3, Cloudflare R2, or Supabase Storage below." }}
+      </div>
+    </div>
+
+    <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+      <div class="muted" style="font-size:12px;">Online Server Sync</div>
+      <div style="font-weight:700;font-size:16px;margin-top:2px;">
+        {% if not connectivity.configured %}
+          <span class="badge badge-muted">Not Configured</span>
+        {% elif connectivity.reachable %}
+          <span class="badge badge-ok">Online Reachable</span>
+        {% else %}
+          <span class="badge badge-warn">Offline / Unreachable</span>
+        {% endif %}
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:4px;">{{ sync_state.last_sync_summary|default:connectivity.message }}</div>
+    </div>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_settings">
+
+    <div class="form-grid" style="margin-bottom:8px;">
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <input type="checkbox" name="auto_backup_enabled" value="1" {% if sync_state.auto_backup_enabled %}checked{% endif %}>
+          Automatically backup &amp; sync when internet is connected
+        </label>
+        <span class="helptext">Uploads only when data changes, and safely retries when offline.</span>
+      </div>
+      <div class="field">
+        <label for="id_backup_interval">Cloud Backup Interval (minutes)</label>
+        <input type="number" id="id_backup_interval" name="backup_interval_minutes" min="1" max="1440" value="{{ sync_state.backup_interval_minutes|default:15 }}">
+      </div>
+    </div>
+
+    <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:8px;">
+      <h3 style="margin:0 0 10px;font-size:14px;">Cloud Object Storage (AWS S3 / Cloudflare R2 / Supabase Storage / Backblaze B2)</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="id_s3_endpoint">S3 Endpoint URL</label>
+          <input type="url" id="id_s3_endpoint" name="s3_endpoint_url" value="{{ sync_state.s3_endpoint_url }}" placeholder="https://<account>.r2.cloudflarestorage.com">
+        </div>
+        <div class="field">
+          <label for="id_s3_bucket">Bucket Name</label>
+          <input type="text" id="id_s3_bucket" name="s3_bucket" value="{{ sync_state.s3_bucket }}" placeholder="pharmacy-backups">
+        </div>
+        <div class="field">
+          <label for="id_s3_region">Region</label>
+          <input type="text" id="id_s3_region" name="s3_region" value="{{ sync_state.s3_region|default:'auto' }}" placeholder="auto or us-east-1">
+        </div>
+        <div class="field">
+          <label for="id_s3_prefix">Folder Prefix</label>
+          <input type="text" id="id_s3_prefix" name="s3_prefix" value="{{ sync_state.s3_prefix|default:'pharmacy-backups/' }}" placeholder="pharmacy-backups/">
+        </div>
+        <div class="field">
+          <label for="id_s3_access">Access Key ID</label>
+          <input type="text" id="id_s3_access" name="s3_access_key" value="{{ sync_state.s3_access_key }}" placeholder="Access key">
+        </div>
+        <div class="field">
+          <label for="id_s3_secret">Secret Access Key {% if s3_secret_configured %}<span class="badge badge-ok">Saved</span>{% endif %}</label>
+          <input type="password" id="id_s3_secret" name="s3_secret_key" placeholder="{% if s3_secret_configured %}Leave blank to keep saved secret{% else %}Enter secret key{% endif %}">
+        </div>
+      </div>
+    </div>
+
+    <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:8px;">
+      <h3 style="margin:0 0 10px;font-size:14px;">Online Pharmacy Server Sync (Optional Live Sync to Cloud App)</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="id_remote_url">Online Server URL</label>
+          <input type="url" id="id_remote_url" name="remote_url" value="{{ sync_state.remote_url }}" placeholder="https://your-pharmacy.onrender.com">
+        </div>
+        <div class="field">
+          <label for="id_api_token">Shared Sync API Token {% if token_configured %}<span class="badge badge-ok">Saved</span>{% endif %}</label>
+          <input type="password" id="id_api_token" name="api_token" placeholder="{% if token_configured %}Leave blank to keep saved token{% else %}Same SYNC_API_TOKEN as cloud server{% endif %}">
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+      <button type="submit" class="btn btn-primary">Save Backup &amp; Sync Settings</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+if (navigator.share) {
+  document.getElementById('native-share-btn').style.display = 'inline-flex';
+}
+if (window.__deferredInstallPrompt) {
+  document.querySelectorAll('.pwa-install-trigger').forEach(function(btn) {
+    btn.style.display = 'inline-flex';
+  });
+}
+function copyShareLink() {
+  var inp = document.getElementById('share-link-input');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(inp.value);
+  } else {
+    inp.select();
+    document.execCommand('copy');
+  }
+  var fb = document.getElementById('copy-feedback');
+  fb.style.display = 'inline';
+  setTimeout(function() { fb.style.display = 'none'; }, 2500);
+}
+function nativeShareLink() {
+  if (navigator.share) {
+    navigator.share({
+      title: "{{ PHARMACY_NAME|escapejs }}",
+      text: "Open and install {{ PHARMACY_NAME|escapejs }} on your laptop or phone:",
+      url: document.getElementById('share-link-input').value
+    }).catch(function() {});
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}{{ product.name }} — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}{{ product.name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <div>
+      <div class="muted">{{ product.generic_name|default:"No generic name" }} · Category: <strong>{{ product.category }}</strong> · Unit: <strong>{{ product.get_unit_display }}</strong></div>
+      <div class="muted" style="margin-top:4px;">Barcode: <span class="mono">{{ product.barcode|default:"—" }}</span> · Reorder Level: <strong>{{ product.reorder_level }}</strong></div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      {% if user.can_manage_stock %}
+      <a href="{% url 'product_edit' product.pk %}" class="btn">Edit Product</a>
+      <a href="{% url 'receive_stock' %}?product={{ product.pk }}" class="btn btn-primary">Receive Batch</a>
+      {% endif %}
+      <a href="{% url 'product_list' %}" class="btn">Back</a>
+    </div>
+  </div>
+
+  <div class="grid-4" style="margin-bottom:0;">
+    <div class="stat-card">
+      <div class="stat-label">Sellable Stock</div>
+      <div class="stat-val">{{ product.sellable_stock }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Stock (incl. expired)</div>
+      <div class="stat-val">{{ product.current_stock }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Selling Price</div>
+      <div class="stat-val">{{ product.selling_price|currency }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Stock Status</div>
+      <div class="stat-val" style="font-size:18px;">
+        {% if product.stock_status == 'OUT_OF_STOCK' %}
+          <span class="badge badge-danger">Out of Stock</span>
+        {% elif product.stock_status == 'LOW_STOCK' %}
+          <span class="badge badge-warn">Low Stock</span>
+        {% else %}
+          <span class="badge badge-ok">In Stock</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Batches (Ordered by Earliest Expiry)</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Batch Number</th>
+          <th>Expiry Date</th>
+          <th>Status</th>
+          <th>Supplier</th>
+          <th class="num">Qty Remaining</th>
+          {% if user.can_view_costs %}<th class="num">Cost Price</th>{% endif %}
+          {% if user.can_manage_stock %}<th>Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in batches %}
+        <tr>
+          <td class="mono"><strong>{{ b.batch_number }}</strong></td>
+          <td>{{ b.expiry_date }}</td>
+          <td>
+            {% with bucket=b.expiry_bucket %}
+              {% if bucket == 'EXPIRED' %}<span class="badge badge-danger">Expired</span>
+              {% elif bucket == 'EXPIRING_30' %}<span class="badge badge-danger">Expiring in 30 Days</span>
+              {% elif bucket == 'EXPIRING_60' %}<span class="badge badge-warn">Expiring in 60 Days</span>
+              {% elif bucket == 'EXPIRING_90' %}<span class="badge badge-info">Expiring in 90 Days</span>
+              {% else %}<span class="badge badge-ok">Good</span>{% endif %}
+            {% endwith %}
+          </td>
+          <td>{{ b.supplier.name|default:"—" }}</td>
+          <td class="num"><strong>{{ b.quantity }}</strong></td>
+          {% if user.can_view_costs %}<td class="num">{{ b.cost_price|currency }}</td>{% endif %}
+          {% if user.can_manage_stock %}
+          <td>
+            {% if b.is_expired and b.quantity > 0 %}
+            <form method="post" action="{% url 'write_off_expired' b.pk %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'product_detail' product.pk %}">
+              <button type="submit" class="btn btn-sm btn-danger">Write Off</button>
+            </form>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="muted">No batches recorded for this product yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Movement History</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>When</th><th>Batch Number</th><th>Type</th><th class="num">Delta</th><th>Reason / Ref</th><th>User</th></tr>
+      </thead>
+      <tbody>
+        {% for m in movements %}
+        <tr>
+          <td>{{ m.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="mono">{{ m.batch.batch_number }}</td>
+          <td><span class="badge badge-muted">{{ m.get_movement_type_display }}</span></td>
+          <td class="num" style="font-weight:700;color:{% if m.quantity_delta > 0 %}var(--ok){% else %}var(--danger){% endif %};">
+            {% if m.quantity_delta > 0 %}+{% endif %}{{ m.quantity_delta }}
+          </td>
+          <td>{{ m.reason }}{% if m.reference %} ({{ m.reference }}){% endif %}</td>
+          <td>{{ m.performed_by.name }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">No stock movements for this product.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

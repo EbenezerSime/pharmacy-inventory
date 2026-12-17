@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Reports & Exports — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Reports & Exports{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div style="font-size:18px;font-weight:700;">Pharmacy Reports</div>
+    <div class="page-subtitle">View live reports on screen or download formatted Excel (.xlsx) and PDF (.pdf) files.</div>
+  </div>
+</div>
+
+<div class="grid-3">
+  <div class="card">
+    <div class="badge badge-info" style="margin-bottom:10px;">Valuation</div>
+    <h2 class="card-title" style="margin-bottom:6px;">Current Stock Value</h2>
+    <p class="muted" style="margin-top:0;">Batch quantities, retail value{% if user.can_view_costs %}, cost value, and potential profit{% endif %}.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      <a href="{% url 'report_detail' 'stock_value' %}" class="btn btn-primary btn-sm">View</a>
+      <a href="{% url 'report_detail' 'stock_value' %}?export=xlsx" class="btn btn-sm">Excel</a>
+      <a href="{% url 'report_detail' 'stock_value' %}?export=pdf" class="btn btn-sm">PDF</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="badge badge-warn" style="margin-bottom:10px;">Replenishment</div>
+    <h2 class="card-title" style="margin-bottom:6px;">Low Stock & Out-of-Stock</h2>
+    <p class="muted" style="margin-top:0;">Items at or below reorder threshold with deficit counts and last supplier.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      <a href="{% url 'report_detail' 'low_stock' %}" class="btn btn-primary btn-sm">View</a>
+      <a href="{% url 'report_detail' 'low_stock' %}?export=xlsx" class="btn btn-sm">Excel</a>
+      <a href="{% url 'report_detail' 'low_stock' %}?export=pdf" class="btn btn-sm">PDF</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="badge badge-danger" style="margin-bottom:10px;">Expiry Risk</div>
+    <h2 class="card-title" style="margin-bottom:6px;">Near-Expiry & Expired</h2>
+    <p class="muted" style="margin-top:0;">Batches expired or expiring within 30, 60, and 90 days.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      <a href="{% url 'report_detail' 'expiry' %}" class="btn btn-primary btn-sm">View</a>
+      <a href="{% url 'report_detail' 'expiry' %}?export=xlsx" class="btn btn-sm">Excel</a>
+      <a href="{% url 'report_detail' 'expiry' %}?export=pdf" class="btn btn-sm">PDF</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="badge badge-ok" style="margin-bottom:10px;">Sales Velocity</div>
+    <h2 class="card-title" style="margin-bottom:6px;">Fast & Slow Movers</h2>
+    <p class="muted" style="margin-top:0;">Units sold, daily velocity, days of stock cover, and non-movers.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      <a href="{% url 'report_detail' 'movers' %}" class="btn btn-primary btn-sm">View</a>
+      <a href="{% url 'report_detail' 'movers' %}?export=xlsx" class="btn btn-sm">Excel</a>
+      <a href="{% url 'report_detail' 'movers' %}?export=pdf" class="btn btn-sm">PDF</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="badge badge-muted" style="margin-bottom:10px;">Audit Trail</div>
+    <h2 class="card-title" style="margin-bottom:6px;">Movement History</h2>
+    <p class="muted" style="margin-top:0;">Complete per-product ledger of receipts, sales, adjustments, and write-offs.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      <a href="{% url 'report_detail' 'movement_history' %}" class="btn btn-primary btn-sm">View</a>
+      <a href="{% url 'report_detail' 'movement_history' %}?export=xlsx" class="btn btn-sm">Excel</a>
+      <a href="{% url 'report_detail' 'movement_history' %}?export=pdf" class="btn btn-sm">PDF</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @page { size: A4 landscape; margin: 14mm; }
+    body { font-family: 'Noto Sans', 'Lato', Arial, Helvetica, sans-serif; font-size: 10px; color: #0f172a; }
+    .header { border-bottom: 2px solid #0f766e; padding-bottom: 8px; margin-bottom: 12px; }
+    .pharmacy { font-size: 15px; font-weight: bold; color: #0f172a; }
+    .title { font-size: 13px; font-weight: bold; color: #0f766e; margin-top: 2px; }
+    .meta { font-size: 9px; color: #475569; margin-top: 4px; }
+    .summary { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; background: #f8fafc; padding: 8px; border: 1px solid #e2e8f0; }
+    .summary-item { margin-right: 16px; }
+    .summary-label { font-size: 8px; text-transform: uppercase; color: #64748b; }
+    .summary-val { font-size: 11px; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #0f766e; color: #ffffff; text-align: left; padding: 5px 6px; font-size: 9px; }
+    td { padding: 5px 6px; border-bottom: 1px solid #e2e8f0; }
+    tr:nth-child(even) td { background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="pharmacy">{{ pharmacy_name }}</div>
+    <div class="title">{{ title }}</div>
+    <div class="meta">Generated {{ generated_at|date:"Y-m-d H:i" }} by {{ generated_by.name }} ({{ generated_by.get_role_display }})</div>
+  </div>
+
+  <div class="summary">
+    {% for label, val in summary %}
+    <div class="summary-item">
+      <div class="summary-label">{{ label }}</div>
+      <div class="summary-val">{{ val }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        {% for h in headers %}<th>{{ h }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="{{ headers|length }}">No records found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

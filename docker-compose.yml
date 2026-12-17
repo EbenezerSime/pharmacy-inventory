@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-pharmacy_db}
+      POSTGRES_USER: ${DB_USER:-pharmacy_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-pharmacy_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-pharmacy_user} -d ${DB_NAME:-pharmacy_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py collectstatic --noinput && gunicorn pharmacy_project.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+    ports:
+      - "8000:8000"
+    environment:
+      APP_MODE: online
+      DB_ENGINE: postgres
+      DB_NAME: ${DB_NAME:-pharmacy_db}
+      DB_USER: ${DB_USER:-pharmacy_user}
+      DB_PASSWORD: ${DB_PASSWORD:-pharmacy_pass}
+      DB_HOST: db
+      DB_PORT: 5432
+      DEBUG: ${DEBUG:-False}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      SYNC_NODE_NAME: ${SYNC_NODE_NAME:-online-server}
+      SYNC_API_TOKEN: ${SYNC_API_TOKEN:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+
+volumes:
+  postgres_data:

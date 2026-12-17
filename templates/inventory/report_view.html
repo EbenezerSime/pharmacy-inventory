@@ -1,0 +1,225 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}{{ title }} — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Report: {{ title }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <form method="get" class="filters">
+      {% if report_type == 'stock_value' or report_type == 'low_stock' or report_type == 'movers' %}
+      <select name="category">
+        <option value="">All Categories</option>
+        {% for c in categories %}
+        <option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+
+      {% if report_type == 'expiry' %}
+      <select name="window">
+        <option value="30" {% if data.window_days == 30 %}selected{% endif %}>Expiring in 30 Days</option>
+        <option value="60" {% if data.window_days == 60 %}selected{% endif %}>Expiring in 60 Days</option>
+        <option value="90" {% if data.window_days == 90 %}selected{% endif %}>Expiring in 90 Days</option>
+      </select>
+      <select name="bucket">
+        <option value="">All Windows</option>
+        <option value="EXPIRED" {% if request.GET.bucket == 'EXPIRED' %}selected{% endif %}>Expired Only</option>
+        <option value="EXPIRING_30" {% if request.GET.bucket == 'EXPIRING_30' %}selected{% endif %}>Expiring in 30 Days</option>
+        <option value="EXPIRING_60" {% if request.GET.bucket == 'EXPIRING_60' %}selected{% endif %}>Expiring in 60 Days</option>
+        <option value="EXPIRING_90" {% if request.GET.bucket == 'EXPIRING_90' %}selected{% endif %}>Expiring in 90 Days</option>
+      </select>
+      {% endif %}
+
+      {% if report_type == 'movers' %}
+      <select name="days">
+        <option value="7" {% if data.days == 7 %}selected{% endif %}>Last 7 Days</option>
+        <option value="30" {% if data.days == 30 %}selected{% endif %}>Last 30 Days</option>
+        <option value="90" {% if data.days == 90 %}selected{% endif %}>Last 90 Days</option>
+      </select>
+      {% endif %}
+
+      {% if report_type == 'movement_history' %}
+      <select name="product">
+        <option value="">All Products</option>
+        {% for p in products %}
+        <option value="{{ p.pk }}" {% if request.GET.product == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+      <select name="type">
+        <option value="">All Types</option>
+        {% for code, label in movement_types %}
+        <option value="{{ code }}" {% if request.GET.type == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input type="date" name="date_from" value="{{ request.GET.date_from }}">
+      <input type="date" name="date_to" value="{{ request.GET.date_to }}">
+      {% endif %}
+
+      <button type="submit" class="btn">Apply</button>
+    </form>
+
+    <div style="display:flex;gap:8px;">
+      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&{% endif %}export=xlsx" class="btn btn-primary">Export Excel (.xlsx)</a>
+      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&{% endif %}export=pdf" class="btn">Export PDF (.pdf)</a>
+      <a href="{% url 'reports_hub' %}" class="btn">All Reports</a>
+    </div>
+  </div>
+
+  {% if report_type == 'stock_value' %}
+  <div class="grid-4">
+    <div class="stat-card"><div class="stat-label">Total Units</div><div class="stat-val">{{ data.summary.total_units }}</div><div class="stat-sub">{{ data.summary.sellable_units }} sellable · {{ data.summary.expired_units }} expired</div></div>
+    <div class="stat-card"><div class="stat-label">Retail Stock Value</div><div class="stat-val">{{ data.summary.total_retail_value|currency }}</div></div>
+    {% if data.include_costs %}
+    <div class="stat-card"><div class="stat-label">Cost Stock Value</div><div class="stat-val">{{ data.summary.total_cost_value|currency }}</div></div>
+    <div class="stat-card"><div class="stat-label">Potential Gross Profit</div><div class="stat-val" style="color:var(--ok);">{{ data.summary.total_potential_profit|currency }}</div></div>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Product</th><th>Category</th><th>Batch Number</th><th>Expiry</th><th>Status</th><th class="num">Qty</th><th class="num">Selling</th><th class="num">Retail Value</th>
+          {% if data.include_costs %}<th class="num">Cost</th><th class="num">Cost Value</th><th class="num">Profit</th><th class="num">Margin</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in data.rows %}
+        <tr>
+          <td><strong>{{ r.product }}</strong></td>
+          <td>{{ r.category }}</td>
+          <td class="mono">{{ r.batch_number }}</td>
+          <td>{{ r.expiry_date }}</td>
+          <td>{% if r.status == 'Expired' %}<span class="badge badge-danger">Expired</span>{% else %}<span class="badge badge-ok">Sellable</span>{% endif %}</td>
+          <td class="num">{{ r.quantity }}</td>
+          <td class="num">{{ r.selling_price|currency }}</td>
+          <td class="num"><strong>{{ r.retail_value|currency }}</strong></td>
+          {% if data.include_costs %}
+          <td class="num">{{ r.cost_price|currency }}</td>
+          <td class="num">{{ r.cost_value|currency }}</td>
+          <td class="num">{{ r.potential_profit|currency }}</td>
+          <td class="num">{{ r.margin_pct }}%</td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="12" class="muted">No stock batches found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% elif report_type == 'low_stock' %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Product</th><th>Generic</th><th>Category</th><th>Unit</th><th class="num">Sellable</th><th class="num">Reorder Level</th><th class="num">Deficit</th><th>Last Supplier</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for r in data.rows %}
+        <tr>
+          <td><strong>{{ r.product }}</strong></td>
+          <td class="muted">{{ r.generic_name|default:"—" }}</td>
+          <td>{{ r.category }}</td>
+          <td>{{ r.unit }}</td>
+          <td class="num">{{ r.sellable_stock }}</td>
+          <td class="num">{{ r.reorder_level }}</td>
+          <td class="num">{{ r.deficit }}</td>
+          <td>{{ r.last_supplier }}</td>
+          <td>{% if r.status == 'Out of Stock' %}<span class="badge badge-danger">Out of Stock</span>{% else %}<span class="badge badge-warn">Low Stock</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="muted">All products are above reorder levels.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% elif report_type == 'expiry' %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Product</th><th>Category</th><th>Batch Number</th><th>Supplier</th><th>Expiry</th><th>Days Left</th><th>Window</th><th class="num">Qty</th><th class="num">Retail Value</th>{% if data.include_costs %}<th class="num">Cost Value</th>{% endif %}</tr>
+      </thead>
+      <tbody>
+        {% for r in data.rows %}
+        <tr>
+          <td><strong>{{ r.product }}</strong></td>
+          <td>{{ r.category }}</td>
+          <td class="mono">{{ r.batch_number }}</td>
+          <td>{{ r.supplier }}</td>
+          <td>{{ r.expiry_date }}</td>
+          <td>{{ r.days_left }}d</td>
+          <td><span class="badge {% if r.bucket == 'EXPIRED' or r.bucket == 'EXPIRING_30' %}badge-danger{% elif r.bucket == 'EXPIRING_60' %}badge-warn{% else %}badge-info{% endif %}">{{ r.bucket_label }}</span></td>
+          <td class="num">{{ r.quantity }}</td>
+          <td class="num">{{ r.retail_value|currency }}</td>
+          {% if data.include_costs %}<td class="num">{{ r.cost_value|currency }}</td>{% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="muted">No batches in selected expiry window.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% elif report_type == 'movers' %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Product</th><th>Category</th><th>Unit</th><th class="num">Units Sold</th><th class="num">Sale Entries</th><th class="num">Revenue</th><th class="num">Velocity / Day</th><th class="num">Sellable Stock</th><th class="num">Days of Cover</th><th>Class</th></tr>
+      </thead>
+      <tbody>
+        {% for r in data.rows %}
+        <tr>
+          <td><strong>{{ r.product }}</strong></td>
+          <td>{{ r.category }}</td>
+          <td>{{ r.unit }}</td>
+          <td class="num"><strong>{{ r.units_sold }}</strong></td>
+          <td class="num">{{ r.tx_count }}</td>
+          <td class="num">{{ r.revenue|currency }}</td>
+          <td class="num">{{ r.daily_velocity }}</td>
+          <td class="num">{{ r.sellable_stock }}</td>
+          <td class="num">{{ r.days_of_cover|default:"—" }}</td>
+          <td>
+            {% if r.classification == 'Fast Mover' %}<span class="badge badge-ok">Fast Mover</span>
+            {% elif r.classification == 'Moderate' %}<span class="badge badge-info">Moderate</span>
+            {% elif r.classification == 'Slow Mover' %}<span class="badge badge-warn">Slow Mover</span>
+            {% else %}<span class="badge badge-muted">Non-Mover</span>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="muted">No products found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% elif report_type == 'movement_history' %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Timestamp</th><th>Product</th><th>Batch Number</th><th>Expiry</th><th>Type</th><th class="num">Delta</th><th>Ref</th><th>Reason</th><th>Performed By</th></tr>
+      </thead>
+      <tbody>
+        {% for r in data.rows %}
+        <tr>
+          <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
+          <td><strong>{{ r.product }}</strong></td>
+          <td class="mono">{{ r.batch_number }}</td>
+          <td>{{ r.expiry_date }}</td>
+          <td><span class="badge badge-muted">{{ r.movement_label }}</span></td>
+          <td class="num" style="font-weight:700;color:{% if r.quantity_delta > 0 %}var(--ok){% else %}var(--danger){% endif %};">
+            {% if r.quantity_delta > 0 %}+{% endif %}{{ r.quantity_delta }}
+          </td>
+          <td class="mono">{{ r.reference|default:"—" }}</td>
+          <td>{{ r.reason|default:"—" }}</td>
+          <td>{{ r.performed_by }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="muted">No stock movements match the selected criteria.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}{% if is_edit %}Edit{% else %}New{% endif %} Supplier — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Supplier: {{ supplier.name }}{% else %}Add Supplier{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:620px;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <div class="field">
+      <label for="{{ form.name.id_for_label }}">Supplier Name</label>
+      {{ form.name }}{{ form.name.errors }}
+    </div>
+    <div class="field">
+      <label for="{{ form.contact.id_for_label }}">Contact Info</label>
+      {{ form.contact }}{{ form.contact.errors }}
+    </div>
+    <div class="field">
+      <label for="{{ form.terms.id_for_label }}">Terms</label>
+      {{ form.terms }}{{ form.terms.errors }}
+    </div>
+    <div class="field">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+        {{ form.is_active }} Active Supplier
+      </label>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Supplier{% endif %}</button>
+      <a href="{% url 'supplier_list' %}" class="btn">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

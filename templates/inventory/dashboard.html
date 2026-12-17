@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}Dashboard — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;">Welcome back, {{ user.name }}</div>
+    <div class="page-subtitle">Here is what needs your attention today across your pharmacy stock.</div>
+  </div>
+  {% if user.can_manage_stock %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{% url 'sell_stock' %}" class="btn btn-primary">+ Sell / Dispense</a>
+    <a href="{% url 'receive_stock' %}" class="btn">+ Receive Stock</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid-4">
+  <a href="{% url 'product_list' %}" class="stat-card">
+    <div class="stat-top">
+      <span class="stat-label">Active Products</span>
+      <span class="badge badge-muted">Catalog</span>
+    </div>
+    <div class="stat-val">{{ summary.total_products }}</div>
+    <div class="stat-sub">{{ summary.total_units }} units in stock</div>
+  </a>
+
+  <a href="{% url 'alerts' %}" class="stat-card">
+    <div class="stat-top">
+      <span class="stat-label">Low / Out of Stock</span>
+      {% if summary.out_of_stock_count or summary.low_stock_count %}
+        <span class="badge badge-danger">Action needed</span>
+      {% else %}
+        <span class="badge badge-ok">Healthy</span>
+      {% endif %}
+    </div>
+    <div class="stat-val" style="color:{% if summary.out_of_stock_count or summary.low_stock_count %}var(--danger){% else %}var(--ok){% endif %};">
+      {{ summary.out_of_stock_count|add:summary.low_stock_count }}
+    </div>
+    <div class="stat-sub">{{ summary.out_of_stock_count }} out of stock · {{ summary.low_stock_count }} low</div>
+  </a>
+
+  <a href="{% url 'alerts' %}" class="stat-card">
+    <div class="stat-top">
+      <span class="stat-label">Expiring in 90 Days</span>
+      {% if summary.expired_count or summary.expiring_30_count %}
+        <span class="badge badge-warn">Check batches</span>
+      {% else %}
+        <span class="badge badge-ok">Clear</span>
+      {% endif %}
+    </div>
+    <div class="stat-val" style="color:{% if summary.expired_count or summary.expiring_30_count %}var(--warn){% else %}var(--ok){% endif %};">
+      {{ summary.expired_count|add:summary.expiring_30_count|add:summary.expiring_60_count|add:summary.expiring_90_count }}
+    </div>
+    <div class="stat-sub">{{ summary.expired_count }} expired · {{ summary.expiring_30_count }} within 30d</div>
+  </a>
+
+  <div class="stat-card">
+    <div class="stat-top">
+      <span class="stat-label">Stock Value (Retail)</span>
+      <span class="badge badge-info">Live</span>
+    </div>
+    <div class="stat-val">{{ summary.total_retail_value|currency }}</div>
+    <div class="stat-sub">
+      {% if user.can_view_costs %}
+        Cost: {{ summary.total_cost_value|currency }} · Profit: {{ summary.potential_profit|currency }}
+      {% else %}
+        {{ summary.today_sold_units }} units dispensed today
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Stock & Expiry Alerts</h2>
+      <a href="{% url 'alerts' %}" class="btn btn-sm">View all</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Item</th><th class="num">Qty</th><th>Alert</th></tr>
+        </thead>
+        <tbody>
+          {% for b in summary.expired_batches|slice:":3" %}
+          <tr>
+            <td>
+              <a href="{% url 'product_detail' b.product_id %}" class="cell-title">{{ b.product.name }}</a>
+              <div class="cell-sub">Batch {{ b.batch_number }} · Expired {{ b.expiry_date }}</div>
+            </td>
+            <td class="num"><strong>{{ b.quantity }}</strong></td>
+            <td><span class="badge badge-danger">Expired</span></td>
+          </tr>
+          {% endfor %}
+          {% for b in summary.expiring_30|slice:":3" %}
+          <tr>
+            <td>
+              <a href="{% url 'product_detail' b.product_id %}" class="cell-title">{{ b.product.name }}</a>
+              <div class="cell-sub">Batch {{ b.batch_number }} · Exp {{ b.expiry_date }}</div>
+            </td>
+            <td class="num"><strong>{{ b.quantity }}</strong></td>
+            <td><span class="badge badge-warn">Expiring in 30 Days</span></td>
+          </tr>
+          {% endfor %}
+          {% for p in summary.out_of_stock|slice:":3" %}
+          <tr>
+            <td>
+              <a href="{% url 'product_detail' p.pk %}" class="cell-title">{{ p.name }}</a>
+              <div class="cell-sub">Reorder level: {{ p.reorder_level }}</div>
+            </td>
+            <td class="num"><strong>0</strong></td>
+            <td><span class="badge badge-danger">Out of Stock</span></td>
+          </tr>
+          {% endfor %}
+          {% for p in summary.low_stock|slice:":3" %}
+          <tr>
+            <td>
+              <a href="{% url 'product_detail' p.pk %}" class="cell-title">{{ p.name }}</a>
+              <div class="cell-sub">Reorder level: {{ p.reorder_level }}</div>
+            </td>
+            <td class="num"><strong>{{ p.sellable_stock }}</strong></td>
+            <td><span class="badge badge-warn">Low Stock</span></td>
+          </tr>
+          {% endfor %}
+          {% if not summary.expired_batches and not summary.expiring_30 and not summary.out_of_stock and not summary.low_stock %}
+          <tr><td colspan="3" class="empty-state">Everything looks healthy. No urgent alerts right now.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Activity</h2>
+    </div>
+    <div class="activity-list">
+      {% for m in summary.recent_movements|slice:":6" %}
+      <div class="activity-item">
+        <div>
+          <div class="cell-title">{{ m.product.name }}</div>
+          <div class="cell-sub">
+            {{ m.get_movement_type_display }} · Batch {{ m.batch.batch_number }} · {{ m.performed_by.name }} · {{ m.created_at|date:"M d, H:i" }}
+          </div>
+        </div>
+        <span class="activity-delta {% if m.quantity_delta > 0 %}in{% else %}out{% endif %}">
+          {% if m.quantity_delta > 0 %}+{% endif %}{{ m.quantity_delta }}
+        </span>
+      </div>
+      {% empty %}
+      <div class="empty-state">No stock movements recorded yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

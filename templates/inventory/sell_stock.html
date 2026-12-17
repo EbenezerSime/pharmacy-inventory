@@ -1,0 +1,290 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}Sell / Dispense — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Sell / Dispense{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <div>
+      <div class="card-title">New Sale / Prescription Dispense</div>
+      <div class="cell-sub">Oldest non-expired batches are automatically selected first.</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input type="text" id="barcode-input" placeholder="Scan or type barcode & press Enter..." style="width:240px;flex:1 1 200px;">
+      <button type="button" id="scan-camera-btn" class="btn" title="Scan barcode using phone or laptop camera">Camera Scan</button>
+      <button type="button" id="add-row-btn" class="btn">+ Add Row</button>
+    </div>
+  </div>
+
+  <form method="post" id="sell-form">
+    {% csrf_token %}
+    <div class="table-wrap">
+      <table id="sell-table" class="mobile-card-table">
+        <thead>
+          <tr>
+            <th style="width:34%;">Product</th>
+            <th style="width:12%;">Qty</th>
+            <th style="width:12%;" class="num">Price</th>
+            <th style="width:34%;">Auto Batch Selection (Oldest Expiry First)</th>
+            <th style="width:8%;"></th>
+          </tr>
+        </thead>
+        <tbody id="sell-rows">
+          <tr class="sell-row">
+            <td data-label="Product">
+              <select name="product_id" class="product-select" style="width:100%;" required>
+                <option value="">— Choose medication / item —</option>
+                {% for p in products %}
+                <option value="{{ p.pk }}" data-price="{{ p.selling_price }}" data-stock="{{ p.sellable_stock }}">
+                  {{ p.name }} ({{ p.get_unit_display }}) — {{ p.sellable_stock }} available
+                </option>
+                {% endfor %}
+              </select>
+            </td>
+            <td data-label="Qty">
+              <input type="number" name="quantity" class="qty-input" value="1" min="1" style="width:100%;" required>
+            </td>
+            <td data-label="Unit Price" class="num price-cell">—</td>
+            <td data-label="Auto Batch Selection" class="fefo-preview muted">Select an item to preview batches</td>
+            <td style="text-align:right;"><button type="button" class="btn btn-sm btn-ghost remove-row-btn">Remove</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="form-grid" style="margin-top:18px;">
+      <div class="field">
+        <label for="id_reference">Receipt / Prescription Ref (optional)</label>
+        <input type="text" name="reference" id="id_reference" placeholder="e.g. RX-1042">
+      </div>
+      <div class="field">
+        <label for="id_notes">Notes (optional)</label>
+        <input type="text" name="notes" id="id_notes" placeholder="Optional dispensing notes">
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-top:12px;border-top:1px solid var(--border);">
+      <div>
+        <span class="muted" style="font-size:12.5px;">Estimated Total</span>
+        <div id="sale-total" style="font-size:22px;font-weight:800;letter-spacing:-0.02em;">{{ CURRENCY_SYMBOL }}0.00</div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="padding:10px 20px;font-size:14px;">Complete Sale</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Recent Sales</h2></div>
+  <div class="activity-list">
+    {% for m in recent_sales|slice:":8" %}
+    <div class="activity-item">
+      <div>
+        <div class="cell-title">{{ m.product.name }}</div>
+        <div class="cell-sub">Batch {{ m.batch.batch_number }} (Exp {{ m.batch.expiry_date }}) · {{ m.reference|default:"Walk-in" }} · {{ m.performed_by.name }} · {{ m.created_at|date:"M d, H:i" }}</div>
+      </div>
+      <span class="activity-delta out">{{ m.quantity_delta }}</span>
+    </div>
+    {% empty %}
+    <div class="empty-state">No sales recorded yet.</div>
+    {% endfor %}
+  </div>
+</div>
+<div class="scanner-modal" id="scanner-modal" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+  <div class="scanner-box">
+    <div class="card-header" style="margin-bottom:10px;">
+      <h3 id="scanner-title" class="card-title">Camera Barcode Scanner</h3>
+      <button type="button" class="btn btn-sm btn-ghost" id="scanner-close-btn">Close</button>
+    </div>
+    <video id="scanner-video" class="scanner-video" playsinline muted></video>
+    <p id="scanner-status" class="muted" style="font-size:12.5px;margin:10px 0 0;">Point camera at product barcode...</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const tbody = document.getElementById('sell-rows');
+  const templateRow = tbody.querySelector('.sell-row').cloneNode(true);
+  const currency = "{{ CURRENCY_SYMBOL|escapejs }}";
+
+  function updateTotal() {
+    let total = 0;
+    tbody.querySelectorAll('.sell-row').forEach(row => {
+      const sel = row.querySelector('.product-select');
+      const opt = sel.options[sel.selectedIndex];
+      const price = parseFloat((opt && opt.dataset.price) || '0');
+      const qty = parseInt(row.querySelector('.qty-input').value || '0', 10);
+      if (price > 0 && qty > 0) total += price * qty;
+    });
+    document.getElementById('sale-total').textContent = currency + total.toFixed(2);
+  }
+
+  async function refreshPreview(row) {
+    const sel = row.querySelector('.product-select');
+    const qtyInput = row.querySelector('.qty-input');
+    const priceCell = row.querySelector('.price-cell');
+    const previewCell = row.querySelector('.fefo-preview');
+    const productId = sel.value;
+    const qty = Math.max(1, parseInt(qtyInput.value || '1', 10));
+    updateTotal();
+
+    if (!productId) {
+      priceCell.textContent = '—';
+      previewCell.innerHTML = '<span class="muted">Select an item to preview batches</span>';
+      return;
+    }
+
+    const opt = sel.options[sel.selectedIndex];
+    priceCell.textContent = currency + parseFloat(opt.dataset.price || '0').toFixed(2);
+
+    try {
+      const res = await fetch(`{% url 'fefo_preview_api' %}?product_id=${encodeURIComponent(productId)}&quantity=${encodeURIComponent(qty)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        previewCell.innerHTML = `<span class="badge badge-danger">${data.error || 'Error'}</span>`;
+        return;
+      }
+      if (data.allocations.length === 0) {
+        previewCell.innerHTML = '<span class="badge badge-danger">Out of sellable stock</span>';
+        return;
+      }
+      const parts = data.allocations.map(a =>
+        `<span class="badge badge-info">${a.take} × ${a.batch_number} (exp ${a.expiry_date})</span>`
+      );
+      if (data.shortfall > 0) {
+        parts.push(`<span class="badge badge-danger">Short by ${data.shortfall}</span>`);
+      }
+      previewCell.innerHTML = parts.join(' ');
+    } catch (e) {
+      previewCell.textContent = 'Unable to load preview';
+    }
+  }
+
+  function bindRow(row) {
+    row.querySelector('.product-select').addEventListener('change', () => refreshPreview(row));
+    row.querySelector('.qty-input').addEventListener('input', () => refreshPreview(row));
+    row.querySelector('.remove-row-btn').addEventListener('click', () => {
+      if (tbody.querySelectorAll('.sell-row').length > 1) {
+        row.remove();
+        updateTotal();
+      }
+    });
+  }
+
+  async function lookupBarcode(code) {
+    const res = await fetch(`{% url 'fefo_preview_api' %}?barcode=${encodeURIComponent(code)}&quantity=1`);
+    if (res.ok) {
+      const data = await res.json();
+      const existingRow = Array.from(tbody.querySelectorAll('.sell-row')).find(
+        r => r.querySelector('.product-select').value === String(data.product_id)
+      );
+      if (existingRow) {
+        const qtyInput = existingRow.querySelector('.qty-input');
+        qtyInput.value = parseInt(qtyInput.value || '1', 10) + 1;
+        refreshPreview(existingRow);
+        return true;
+      }
+      let targetRow = Array.from(tbody.querySelectorAll('.sell-row')).find(r => !r.querySelector('.product-select').value);
+      if (!targetRow) {
+        targetRow = templateRow.cloneNode(true);
+        tbody.appendChild(targetRow);
+        bindRow(targetRow);
+      }
+      targetRow.querySelector('.product-select').value = String(data.product_id);
+      targetRow.querySelector('.qty-input').value = 1;
+      refreshPreview(targetRow);
+      return true;
+    }
+    alert('No active product found for barcode: ' + code);
+    return false;
+  }
+
+  bindRow(tbody.querySelector('.sell-row'));
+
+  document.getElementById('add-row-btn').addEventListener('click', () => {
+    const newRow = templateRow.cloneNode(true);
+    newRow.querySelector('.product-select').value = '';
+    newRow.querySelector('.qty-input').value = 1;
+    tbody.appendChild(newRow);
+    bindRow(newRow);
+  });
+
+  document.getElementById('barcode-input').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const code = e.target.value.trim();
+    if (!code) return;
+    if (await lookupBarcode(code)) {
+      e.target.value = '';
+    }
+  });
+
+  // Camera barcode scanning (works on HTTPS or localhost when browser supports BarcodeDetector)
+  const modal = document.getElementById('scanner-modal');
+  const video = document.getElementById('scanner-video');
+  const statusEl = document.getElementById('scanner-status');
+  let activeStream = null;
+  let scanTimer = null;
+
+  function stopScanner() {
+    if (scanTimer) {
+      clearTimeout(scanTimer);
+      scanTimer = null;
+    }
+    if (activeStream) {
+      activeStream.getTracks().forEach(t => t.stop());
+      activeStream = null;
+    }
+    video.srcObject = null;
+    modal.classList.remove('open');
+  }
+
+  document.getElementById('scanner-close-btn').addEventListener('click', stopScanner);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) stopScanner();
+  });
+
+  document.getElementById('scan-camera-btn').addEventListener('click', async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert('Camera access requires HTTPS (or localhost). On local Wi-Fi HTTP, type or use a USB/Bluetooth scanner in the barcode box.');
+      return;
+    }
+    if (!('BarcodeDetector' in window)) {
+      alert('This browser does not support built-in camera barcode detection. Use the barcode box or Chrome on Android over HTTPS.');
+      return;
+    }
+    modal.classList.add('open');
+    statusEl.textContent = 'Starting camera...';
+    try {
+      activeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = activeStream;
+      await video.play();
+      const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] });
+      statusEl.textContent = 'Point camera at product barcode...';
+
+      const tick = async () => {
+        if (!activeStream) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes && codes.length > 0) {
+            const raw = codes[0].rawValue;
+            stopScanner();
+            document.getElementById('barcode-input').value = raw;
+            if (await lookupBarcode(raw)) {
+              document.getElementById('barcode-input').value = '';
+            }
+            return;
+          }
+        } catch (err) {}
+        scanTimer = setTimeout(tick, 250);
+      };
+      scanTimer = setTimeout(tick, 300);
+    } catch (err) {
+      statusEl.textContent = 'Could not access camera: ' + err.message;
+    }
+  });
+})();
+</script>
+{% endblock %}

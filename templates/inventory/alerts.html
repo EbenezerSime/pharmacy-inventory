@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}Alerts — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Stock & Expiry Alerts{% endblock %}
+
+{% block content %}
+<div class="grid-4">
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">Out of Stock</span></div>
+    <div class="stat-val" style="color:var(--danger);">{{ low_data.summary.out_of_stock_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">Low Stock</span></div>
+    <div class="stat-val" style="color:var(--warn);">{{ low_data.summary.low_stock_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">Expired / Expiring in 30 Days</span></div>
+    <div class="stat-val" style="color:var(--danger);">{{ expiry_data.summary.counts.EXPIRED|add:expiry_data.summary.counts.EXPIRING_30 }}</div>
+    <div class="stat-sub">{{ expiry_data.summary.counts.EXPIRED }} expired · {{ expiry_data.summary.counts.EXPIRING_30 }} within 30d</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">Expiring in 60 / 90 Days</span></div>
+    <div class="stat-val" style="color:var(--info);">{{ expiry_data.summary.counts.EXPIRING_60|add:expiry_data.summary.counts.EXPIRING_90 }}</div>
+    <div class="stat-sub">{{ expiry_data.summary.counts.EXPIRING_60 }} expiring in 60 days · {{ expiry_data.summary.counts.EXPIRING_90 }} expiring in 90 days</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Low Stock & Out-of-Stock</h2>
+    {% if user.can_view_reports %}
+    <a href="{% url 'report_detail' 'low_stock' %}" class="btn btn-sm">Export Report</a>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Product</th><th class="num">Sellable</th><th class="num">Reorder At</th><th>Last Supplier</th><th>Status</th>{% if user.can_manage_stock %}<th></th>{% endif %}</tr>
+      </thead>
+      <tbody>
+        {% for r in low_data.rows %}
+        <tr>
+          <td>
+            <a href="{% url 'product_detail' r.product_id %}" class="cell-title">{{ r.product }}</a>
+            <div class="cell-sub">{{ r.category }} · {{ r.unit }}</div>
+          </td>
+          <td class="num"><strong>{{ r.sellable_stock }}</strong></td>
+          <td class="num">{{ r.reorder_level }}</td>
+          <td>{{ r.last_supplier }}</td>
+          <td>
+            {% if r.status == 'Out of Stock' %}<span class="badge badge-danger">Out of Stock</span>{% else %}<span class="badge badge-warn">Low Stock</span>{% endif %}
+          </td>
+          {% if user.can_manage_stock %}
+          <td style="text-align:right;"><a href="{% url 'receive_stock' %}?product={{ r.product_id }}" class="btn btn-sm btn-primary">Receive</a></td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="empty-state">All products are stocked above their reorder levels.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Expiry Watchlist (Expired, 30, 60, and 90 Days)</h2>
+    {% if user.can_view_reports %}
+    <a href="{% url 'report_detail' 'expiry' %}" class="btn btn-sm">Export Report</a>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Product & Batch</th><th>Expiry</th><th>Window</th><th class="num">Qty</th><th class="num">Retail Value</th>{% if user.can_view_costs %}<th class="num">Cost Value</th>{% endif %}{% if user.can_manage_stock %}<th></th>{% endif %}</tr>
+      </thead>
+      <tbody>
+        {% for r in expiry_data.rows %}
+        <tr>
+          <td>
+            <a href="{% url 'product_detail' r.product_id %}" class="cell-title">{{ r.product }}</a>
+            <div class="cell-sub">Batch <span class="mono">{{ r.batch_number }}</span></div>
+          </td>
+          <td>
+            <div>{{ r.expiry_date }}</div>
+            <div class="cell-sub">{{ r.days_left }}d</div>
+          </td>
+          <td>
+            {% if r.bucket == 'EXPIRED' %}<span class="badge badge-danger">Expired</span>
+            {% elif r.bucket == 'EXPIRING_30' %}<span class="badge badge-danger">Expiring in 30 Days</span>
+            {% elif r.bucket == 'EXPIRING_60' %}<span class="badge badge-warn">Expiring in 60 Days</span>
+            {% else %}<span class="badge badge-info">Expiring in 90 Days</span>{% endif %}
+          </td>
+          <td class="num"><strong>{{ r.quantity }}</strong></td>
+          <td class="num">{{ r.retail_value|currency }}</td>
+          {% if user.can_view_costs %}<td class="num">{{ r.cost_value|currency }}</td>{% endif %}
+          {% if user.can_manage_stock %}
+          <td style="text-align:right;">
+            {% if r.bucket == 'EXPIRED' %}
+            <form method="post" action="{% url 'write_off_expired' r.batch_id %}" style="margin:0;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'alerts' %}">
+              <button type="submit" class="btn btn-sm btn-danger">Write Off</button>
+            </form>
+            {% else %}
+            <span class="muted" style="font-size:12px;">Sell oldest first</span>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="empty-state">No batches expiring within 90 days.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

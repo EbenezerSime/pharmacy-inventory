@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Staff & Roles — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Staff & Roles{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <div class="muted">Manage Admin and Pharmacist accounts.</div>
+    <a href="{% url 'user_create' %}" class="btn btn-primary">+ Add Staff Member</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Staff Member</th><th>Contact (Email / Phone)</th><th>Role</th><th>Status</th><th>Joined</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><div class="cell-title">{{ u.name }}</div></td>
+          <td>
+            {% if u.email %}<div>{{ u.email }}</div>{% endif %}
+            {% if u.phone %}<div class="cell-sub">{{ u.phone }}</div>{% endif %}
+          </td>
+          <td><span class="badge badge-info">{{ u.get_role_display }}</span></td>
+          <td>
+            {% if u.is_active %}<span class="badge badge-ok">Active</span>{% else %}<span class="badge badge-danger">Inactive</span>{% endif %}
+          </td>
+          <td>{{ u.date_joined|date:"Y-m-d" }}</td>
+          <td style="text-align:right;"><a href="{% url 'user_edit' u.pk %}" class="btn btn-sm">Edit</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

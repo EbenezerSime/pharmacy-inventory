@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}Access Denied{% endblock %}
+{% block page_title %}Access Denied{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>403 — Permission Denied</h2>
+  <p class="muted">Your current role (<strong>{{ user.get_role_display }}</strong>) does not have permission to perform this action or view this page.</p>
+  <a href="{% url 'dashboard' %}" class="btn btn-primary">Return to Dashboard</a>
+</div>
+{% endblock %}

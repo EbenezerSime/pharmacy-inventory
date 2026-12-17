@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}{% if is_edit %}Edit{% else %}New{% endif %} User — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit User: {{ target_user.name }}{% else %}Create Staff User{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:650px;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div class="field">
+      <label for="{{ form.name.id_for_label }}">Full Name</label>
+      {{ form.name }}{{ form.name.errors }}
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="{{ form.email.id_for_label }}">Email (optional if phone set)</label>
+        {{ form.email }}{{ form.email.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.phone.id_for_label }}">Phone (optional if email set)</label>
+        {{ form.phone }}{{ form.phone.errors }}
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="{{ form.role.id_for_label }}">Role</label>
+        {{ form.role }}{{ form.role.errors }}
+      </div>
+      <div class="field" style="justify-content:center;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          {{ form.is_active }} Account Active
+        </label>
+        {{ form.is_active.errors }}
+      </div>
+    </div>
+
+    {% if is_edit %}
+    <div class="field">
+      <label for="{{ form.new_password.id_for_label }}">Reset Password (optional)</label>
+      {{ form.new_password }}{{ form.new_password.errors }}
+    </div>
+    {% else %}
+    <div class="field">
+      <label for="{{ form.password.id_for_label }}">Initial Password</label>
+      {{ form.password }}{{ form.password.errors }}
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:10px;margin-top:8px;">
+      <button type="submit" class="btn btn-primary">{% if is_edit %}Save User{% else %}Create User{% endif %}</button>
+      <a href="{% url 'user_list' %}" class="btn">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

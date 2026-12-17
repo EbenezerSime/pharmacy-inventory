@@ -1,0 +1,77 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Sign In — {{ PHARMACY_NAME }}</title>
+  <link rel="manifest" href="{% static 'manifest.json' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/icon.svg' %}">
+  <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;">
+      <div class="brand-mark" style="width:42px;height:42px;font-size:18px;">Rx</div>
+      <div>
+        <div style="font-weight:700;font-size:18px;letter-spacing:-0.01em;">{{ PHARMACY_NAME }}</div>
+        <div class="muted" style="font-size:13px;">Sign in to your pharmacy workspace</div>
+      </div>
+    </div>
+
+    <form method="post">
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-error"><span>{{ form.non_field_errors }}</span></div>
+      {% endif %}
+
+      <div class="field">
+        <label for="{{ form.identifier.id_for_label }}">Email or Phone Number</label>
+        {{ form.identifier }}
+        {{ form.identifier.errors }}
+      </div>
+
+      <div class="field">
+        <label for="{{ form.password.id_for_label }}">Password</label>
+        {{ form.password }}
+        {{ form.password.errors }}
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;margin-top:4px;font-size:14px;">
+        Sign In
+      </button>
+    </form>
+
+    <div style="margin-top:14px;display:none;text-align:center;" id="login-install-wrap">
+      <button type="button" id="login-install-btn" class="btn" style="width:100%;">Install App on This Device</button>
+    </div>
+
+    <p class="muted" style="font-size:12px;margin-top:18px;margin-bottom:0;text-align:center;">
+      Use the email or phone number assigned by your administrator.
+    </p>
+  </div>
+  <script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
+  }
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function(e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById('login-install-wrap').style.display = 'block';
+  });
+  document.getElementById('login-install-btn').addEventListener('click', async function() {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    document.getElementById('login-install-wrap').style.display = 'none';
+  });
+  </script>
+</body>
+</html>

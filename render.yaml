@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: pharmacy-inventory
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && gunicorn pharmacy_project.wsgi:application --bind 0.0.0.0:$PORT --workers 3
+    healthCheckPath: /health/
+    envVars:
+      - key: APP_MODE
+        value: online
+      - key: DEBUG
+        value: "False"
+      - key: HTTPS_ENABLED
+        value: "True"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SYNC_API_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pharmacy-db
+          property: connectionString
+
+databases:
+  - name: pharmacy-db
+    plan: free

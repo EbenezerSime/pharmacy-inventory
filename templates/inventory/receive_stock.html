@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}Receive Stock — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Receive Stock{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Log Supplier Delivery</h2>
+        <div class="cell-sub">Every delivery is tracked by batch number and expiry date.</div>
+      </div>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="alert alert-error"><span>{{ form.non_field_errors }}</span></div>
+      {% endif %}
+
+      <div class="field">
+        <label for="{{ form.product.id_for_label }}">Product</label>
+        {{ form.product }}{{ form.product.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.supplier.id_for_label }}">Supplier</label>
+        {{ form.supplier }}{{ form.supplier.errors }}
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="{{ form.batch_number.id_for_label }}">Batch Number</label>
+          {{ form.batch_number }}{{ form.batch_number.errors }}
+        </div>
+        <div class="field">
+          <label for="{{ form.expiry_date.id_for_label }}">Expiry Date</label>
+          {{ form.expiry_date }}{{ form.expiry_date.errors }}
+        </div>
+        <div class="field">
+          <label for="{{ form.quantity.id_for_label }}">Quantity Received</label>
+          {{ form.quantity }}{{ form.quantity.errors }}
+        </div>
+        <div class="field">
+          <label for="{{ form.cost_price.id_for_label }}">Unit Cost Price</label>
+          {{ form.cost_price }}{{ form.cost_price.errors }}
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="{{ form.reference.id_for_label }}">Invoice / Delivery Ref</label>
+          {{ form.reference }}{{ form.reference.errors }}
+        </div>
+        <div class="field">
+          <label for="{{ form.notes.id_for_label }}">Notes</label>
+          {{ form.notes }}{{ form.notes.errors }}
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="padding:10px 18px;">Add Batch to Stock</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Recent Deliveries</h2></div>
+    <div class="activity-list">
+      {% for m in recent_receipts|slice:":8" %}
+      <div class="activity-item">
+        <div>
+          <div class="cell-title">{{ m.product.name }}</div>
+          <div class="cell-sub">Batch {{ m.batch.batch_number }} · Exp {{ m.batch.expiry_date }} · {{ m.performed_by.name }} · {{ m.created_at|date:"M d, H:i" }}</div>
+        </div>
+        <span class="activity-delta in">+{{ m.quantity_delta }}</span>
+      </div>
+      {% empty %}
+      <div class="empty-state">No deliveries recorded yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

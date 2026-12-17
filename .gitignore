@@ -1,0 +1,22 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Environment secrets & local SQLite databases
+.env
+db.sqlite3
+db.sqlite3-shm
+db.sqlite3-wal
+*.sqlite3
+
+# Collected static build output (generated on deploy)
+staticfiles/
+
+# IDE & OS
+.vscode/
+.DS_Store
+*.log

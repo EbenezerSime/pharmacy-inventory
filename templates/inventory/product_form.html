@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}{% if is_edit %}Edit{% else %}New{% endif %} Product — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Product: {{ product.name }}{% else %}Add New Product{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:780px;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="{{ form.name.id_for_label }}">Product Name</label>
+        {{ form.name }}{{ form.name.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.generic_name.id_for_label }}">Generic Name</label>
+        {{ form.generic_name }}{{ form.generic_name.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.category.id_for_label }}">Category</label>
+        <input type="text" name="{{ form.category.html_name }}" id="{{ form.category.id_for_label }}" value="{{ form.category.value|default:'' }}" list="product-categories" placeholder="e.g. Antibiotics" required>
+        <datalist id="product-categories">
+          {% for cat in categories %}
+          <option value="{{ cat }}"></option>
+          {% endfor %}
+        </datalist>
+        {{ form.category.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.unit.id_for_label }}">Unit</label>
+        {{ form.unit }}{{ form.unit.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.barcode.id_for_label }}">Barcode</label>
+        {{ form.barcode }}{{ form.barcode.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.reorder_level.id_for_label }}">Reorder Level</label>
+        {{ form.reorder_level }}{{ form.reorder_level.errors }}
+      </div>
+      <div class="field">
+        <label for="{{ form.selling_price.id_for_label }}">Selling Price</label>
+        {{ form.selling_price }}{{ form.selling_price.errors }}
+      </div>
+      <div class="field" style="justify-content:center;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          {{ form.is_active }} Active Product
+        </label>
+        {{ form.is_active.errors }}
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:10px;">
+      <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Product{% endif %}</button>
+      <a href="{% url 'product_list' %}" class="btn">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

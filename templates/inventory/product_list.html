@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}Products & Prices — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Products & Prices{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <form method="get" class="filters">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search product, generic, or barcode..." style="min-width:250px;">
+      <select name="category">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+        <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+      <select name="status">
+        <option value="">All Stock Statuses</option>
+        <option value="IN" {% if status_filter == 'IN' %}selected{% endif %}>In Stock</option>
+        <option value="LOW" {% if status_filter == 'LOW' %}selected{% endif %}>Low Stock</option>
+        <option value="OUT" {% if status_filter == 'OUT' %}selected{% endif %}>Out of Stock</option>
+      </select>
+      <button type="submit" class="btn">Search</button>
+      {% if q or selected_category or status_filter %}
+      <a href="{% url 'product_list' %}" class="btn btn-ghost">Reset</a>
+      {% endif %}
+    </form>
+
+    {% if user.can_manage_stock %}
+    <a href="{% url 'product_create' %}" class="btn btn-primary">+ Add Product</a>
+    {% endif %}
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Category</th>
+          <th>Barcode</th>
+          <th class="num">Price</th>
+          <th class="num">Available</th>
+          <th>Status</th>
+          {% if user.can_manage_stock %}<th></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+        <tr>
+          <td>
+            <a href="{% url 'product_detail' p.pk %}" class="cell-title">{{ p.name }}</a>
+            <div class="cell-sub">{% if p.generic_name %}{{ p.generic_name }} · {% endif %}{{ p.get_unit_display }} · Reorder at {{ p.reorder_level }}</div>
+          </td>
+          <td>{{ p.category }}</td>
+          <td class="mono">{{ p.barcode|default:"—" }}</td>
+          <td class="num"><strong>{{ p.selling_price|currency }}</strong></td>
+          <td class="num"><strong>{{ p.sellable_stock }}</strong></td>
+          <td>
+            {% if p.stock_status == 'OUT_OF_STOCK' %}
+              <span class="badge badge-danger">Out of Stock</span>
+            {% elif p.stock_status == 'LOW_STOCK' %}
+              <span class="badge badge-warn">Low Stock</span>
+            {% else %}
+              <span class="badge badge-ok">In Stock</span>
+            {% endif %}
+          </td>
+          {% if user.can_manage_stock %}
+          <td style="text-align:right;white-space:nowrap;">
+            <a href="{% url 'product_edit' p.pk %}" class="btn btn-sm">Edit</a>
+            <a href="{% url 'receive_stock' %}?product={{ p.pk }}" class="btn btn-sm">Receive</a>
+          </td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="empty-state">No products match your search.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

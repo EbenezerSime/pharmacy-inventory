@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% load pharmacy_tags %}
+{% block title %}Batches & Expiry — {{ PHARMACY_NAME }}{% endblock %}
+{% block page_title %}Batches & Expiry Dates{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <form method="get" class="filters">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search product, batch number, or barcode..." style="min-width:240px;">
+      <select name="bucket">
+        <option value="">All Expiry Windows</option>
+        <option value="EXPIRED" {% if bucket == 'EXPIRED' %}selected{% endif %}>Expired</option>
+        <option value="EXPIRING_30" {% if bucket == 'EXPIRING_30' %}selected{% endif %}>Expiring in 30 Days</option>
+        <option value="EXPIRING_60" {% if bucket == 'EXPIRING_60' %}selected{% endif %}>Expiring in 60 Days</option>
+        <option value="EXPIRING_90" {% if bucket == 'EXPIRING_90' %}selected{% endif %}>Expiring in 90 Days</option>
+        <option value="OK" {% if bucket == 'OK' %}selected{% endif %}>More than 90 Days</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);">
+        <input type="checkbox" name="show_empty" value="1" {% if show_empty %}checked{% endif %}> Show empty
+      </label>
+      <button type="submit" class="btn">Filter</button>
+    </form>
+    {% if user.can_manage_stock %}
+    <a href="{% url 'receive_stock' %}" class="btn btn-primary">+ Receive Batch</a>
+    {% endif %}
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Product & Supplier</th>
+          <th>Batch Number</th>
+          <th>Expiry Date</th>
+          <th>Status</th>
+          <th class="num">Qty</th>
+          {% if user.can_view_costs %}<th class="num">Cost</th>{% endif %}
+          {% if user.can_manage_stock %}<th></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in batches %}
+        <tr>
+          <td>
+            <a href="{% url 'product_detail' b.product_id %}" class="cell-title">{{ b.product.name }}</a>
+            <div class="cell-sub">{{ b.supplier.name|default:"No supplier" }}</div>
+          </td>
+          <td class="mono"><strong>{{ b.batch_number }}</strong></td>
+          <td>
+            <div>{{ b.expiry_date }}</div>
+            <div class="cell-sub">{% if b.days_until_expiry <= 0 %}Past due{% else %}{{ b.days_until_expiry }} days left{% endif %}</div>
+          </td>
+          <td>
+            {% with bk=b.expiry_bucket %}
+              {% if bk == 'EXPIRED' %}<span class="badge badge-danger">Expired</span>
+              {% elif bk == 'EXPIRING_30' %}<span class="badge badge-danger">Expiring in 30 Days</span>
+              {% elif bk == 'EXPIRING_60' %}<span class="badge badge-warn">Expiring in 60 Days</span>
+              {% elif bk == 'EXPIRING_90' %}<span class="badge badge-info">Expiring in 90 Days</span>
+              {% else %}<span class="badge badge-ok">Good</span>{% endif %}
+            {% endwith %}
+          </td>
+          <td class="num"><strong>{{ b.quantity }}</strong></td>
+          {% if user.can_view_costs %}<td class="num">{{ b.cost_price|currency }}</td>{% endif %}
+          {% if user.can_manage_stock %}
+          <td style="text-align:right;white-space:nowrap;">
+            {% if b.is_expired and b.quantity > 0 %}
+            <form method="post" action="{% url 'write_off_expired' b.pk %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'batch_list' %}">
+              <button type="submit" class="btn btn-sm btn-danger">Write Off</button>
+            </form>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="empty-state">No batches found matching your filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
