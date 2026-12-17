@@ -232,8 +232,16 @@
     return res;
   }
 
+  function supabaseOrigin(rawUrl) {
+    try {
+      return new URL(rawUrl).origin;
+    } catch (_) {
+      return (rawUrl || '').replace(/\/(rest|storage)\/v1.*$/i, '').replace(/\/+$/, '');
+    }
+  }
+
   async function uploadToSupabase(cfg, objectKey, jsonBytes) {
-    const base = cfg.supabaseUrl.replace(/\/+$/, '');
+    const base = supabaseOrigin(cfg.supabaseUrl);
     const cleanKey = objectKey.replace(/^\/+/, '');
     const target = `${base}/storage/v1/object/${encodeURIComponent(cfg.supabaseBucket)}/${cleanKey}`;
     const res = await fetch(target, {
@@ -253,7 +261,7 @@
   }
 
   async function downloadFromSupabase(cfg, objectKey) {
-    const base = cfg.supabaseUrl.replace(/\/+$/, '');
+    const base = supabaseOrigin(cfg.supabaseUrl);
     const cleanKey = objectKey.replace(/^\/+/, '');
     const target = `${base}/storage/v1/object/${encodeURIComponent(cfg.supabaseBucket)}/${cleanKey}`;
     const res = await fetch(target, {
