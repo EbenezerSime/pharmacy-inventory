@@ -88,7 +88,7 @@
 
   function installBannerHTML() {
     if (isStandalone()) {
-      return `<div class="alert alert-success" style="margin-bottom:14px;"><span><strong>Installed App Mode:</strong> Running offline on this device.</span></div>`;
+      return '';
     }
     const btnText = state.deferredInstallPrompt ? 'Install App Now (One-Click)' : 'Install App on Laptop or Phone';
     const ua = navigator.userAgent || '';
@@ -123,7 +123,7 @@
             <img src="./img/icon-192.png" alt="Rx" width="44" height="44" style="border-radius:10px;border:1px solid var(--border);flex-shrink:0;">
             <div>
               <div style="font-weight:700;font-size:18px;letter-spacing:-0.01em;">${esc(cfg.pharmacyName)}</div>
-              <div class="muted" style="font-size:12.5px;">Offline-Ready App · Works Without Internet</div>
+              <div class="muted" style="font-size:12.5px;">Sign in to your pharmacy workspace</div>
             </div>
           </div>
 
@@ -144,7 +144,7 @@
           ${installBannerHTML()}
 
           <p class="muted" style="font-size:12px;margin-top:16px;margin-bottom:0;text-align:center;">
-            Default Admin: <span class="mono">admin@pharmacy.local</span> / <span class="mono">Password123!</span>
+            Use the email or phone number assigned by your administrator.
           </p>
         </div>
       </div>
