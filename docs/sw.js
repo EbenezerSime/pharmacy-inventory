@@ -1,10 +1,11 @@
-const CACHE_NAME = 'pharmacy-offline-v3';
+const CACHE_NAME = 'pharmacy-offline-v4';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
   './css/app.css',
   './js/db.js',
+  './js/cloud.js',
   './js/app.js',
   './img/icon.svg',
   './img/icon-192.png',

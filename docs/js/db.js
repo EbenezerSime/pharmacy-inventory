@@ -207,8 +207,17 @@
     return row ? row.value : fallback;
   }
 
+  function notifyDataChange() {
+    if (global.PharmacyCloud && typeof global.PharmacyCloud.scheduleAutoBackup === 'function') {
+      global.PharmacyCloud.scheduleAutoBackup();
+    }
+  }
+
   async function setSetting(key, value) {
     await putRecord('settings', { key, value });
+    if (key === 'pharmacyName' || key === 'currencySymbol') {
+      notifyDataChange();
+    }
   }
 
   async function ensureInitialized() {
@@ -418,7 +427,9 @@
       isActive: data.isActive !== false,
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
     };
-    return putRecord('products', record);
+    const id = await putRecord('products', record);
+    notifyDataChange();
+    return id;
   }
 
   async function saveSupplier(data) {
@@ -438,7 +449,9 @@
       isActive: data.isActive !== false,
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
     };
-    return putRecord('suppliers', record);
+    const id = await putRecord('suppliers', record);
+    notifyDataChange();
+    return id;
   }
 
   async function saveUser(data, actor) {
@@ -484,7 +497,9 @@
       passwordHash,
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
     };
-    return putRecord('users', record);
+    const id = await putRecord('users', record);
+    notifyDataChange();
+    return id;
   }
 
   async function receiveStock(data, user) {
@@ -555,6 +570,7 @@
       })
     );
     await txDone(tx);
+    notifyDataChange();
     return batchId;
   }
 
@@ -600,6 +616,7 @@
       await reqToPromise(store.add(mv));
     }
     await txDone(tx);
+    notifyDataChange();
     return plannedMovements.length;
   }
 
@@ -631,6 +648,7 @@
       })
     );
     await txDone(tx);
+    notifyDataChange();
   }
 
   async function writeOffExpiredBatch(batchId, user) {
@@ -656,6 +674,7 @@
       })
     );
     await txDone(tx);
+    notifyDataChange();
   }
 
   function buildReports(snap, isOwner) {
@@ -862,6 +881,7 @@
     todayISO,
     ensureInitialized,
     getConfig,
+    getSetting,
     setSetting,
     authenticate,
     getCurrentUser,

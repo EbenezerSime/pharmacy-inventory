@@ -3,6 +3,7 @@
   'use strict';
 
   const DB = window.PharmacyDB;
+  const Cloud = window.PharmacyCloud;
   const UNITS = [
     ['tablet', 'Tablet'],
     ['bottle', 'Bottle'],
@@ -34,6 +35,9 @@
     editSupplierId: null,
     editUserId: null,
     showFormModal: null, // 'product' | 'supplier' | 'user' | null
+    cloudCfg: null,
+    cloudStatus: null,
+    cloudProviderDraft: null,
   };
 
   function esc(val) {
@@ -83,6 +87,11 @@
     state.snap = await DB.loadSnapshot();
     const isOwner = state.user && state.user.role === 'OWNER';
     state.reports = DB.buildReports(state.snap, isOwner);
+    if (Cloud) {
+      const [cfg, st] = await Promise.all([Cloud.getConfig(), Cloud.getStatus()]);
+      state.cloudCfg = cfg;
+      state.cloudStatus = st;
+    }
     document.title = state.snap.config.pharmacyName || 'CarePlus Community Pharmacy';
   }
 
@@ -976,16 +985,108 @@
     `;
   }
 
+  function cloudStatusBadgeHTML(cs) {
+    if (!cs || !cs.configured) return '<span class="badge badge-muted">Not Configured</span>';
+    if (cs.status === 'SYNCING') return '<span class="badge badge-info">Backing Up…</span>';
+    if (cs.status === 'OK') return '<span class="badge badge-ok">Backed Up</span>';
+    if (cs.status === 'PENDING' || cs.status === 'OFFLINE') return '<span class="badge badge-warn">Waiting for Internet</span>';
+    if (cs.status === 'ERROR') return '<span class="badge badge-danger">Backup Error</span>';
+    return '<span class="badge badge-info">Ready</span>';
+  }
+
   function renderBackup() {
     if (!isOwner()) return '<div class="card"><div class="empty-state">Admin access required.</div></div>';
     const shareUrl = window.location.href.split('#')[0];
     const cfg = state.snap.config;
+    const ccfg = state.cloudCfg || {};
+    const cs = state.cloudStatus || {};
+    const activeProvider = state.cloudProviderDraft || ccfg.provider || 'supabase';
+    const lastAt = cs.lastBackupAt ? cs.lastBackupAt.slice(0, 16).replace('T', ' ') + ' UTC' : '';
+
+    let providerFields = '';
+    if (activeProvider === 'supabase') {
+      providerFields = `
+        <div class="form-grid">
+          <div class="field"><label for="cb-supa-url">Supabase Project URL</label><input type="url" id="cb-supa-url" value="${esc(ccfg.supabaseUrl || '')}" placeholder="https://yourproject.supabase.co"></div>
+          <div class="field"><label for="cb-supa-bucket">Storage Bucket Name</label><input type="text" id="cb-supa-bucket" value="${esc(ccfg.supabaseBucket || 'pharmacy-backups')}" placeholder="pharmacy-backups"></div>
+          <div class="field"><label for="cb-supa-key">Supabase API Key / Token ${ccfg.supabaseKey ? '<span class="badge badge-ok">Saved</span>' : ''}</label><input type="password" id="cb-supa-key" placeholder="${ccfg.supabaseKey ? 'Leave blank to keep saved key' : 'Enter Supabase service_role or bucket key'}"></div>
+          <div class="field"><label for="cb-prefix">Folder Prefix</label><input type="text" id="cb-prefix" value="${esc(ccfg.prefix || 'pharmacy-backups/')}" placeholder="pharmacy-backups/"></div>
+        </div>`;
+    } else if (activeProvider === 's3') {
+      providerFields = `
+        <div class="form-grid">
+          <div class="field"><label for="cb-s3-endpoint">S3 Endpoint URL</label><input type="url" id="cb-s3-endpoint" value="${esc(ccfg.s3Endpoint || '')}" placeholder="https://<account>.r2.cloudflarestorage.com"></div>
+          <div class="field"><label for="cb-s3-bucket">Bucket Name</label><input type="text" id="cb-s3-bucket" value="${esc(ccfg.s3Bucket || '')}" placeholder="pharmacy-backups"></div>
+          <div class="field"><label for="cb-s3-region">Region</label><input type="text" id="cb-s3-region" value="${esc(ccfg.s3Region || 'auto')}" placeholder="auto or us-east-1"></div>
+          <div class="field"><label for="cb-prefix">Folder Prefix</label><input type="text" id="cb-prefix" value="${esc(ccfg.prefix || 'pharmacy-backups/')}" placeholder="pharmacy-backups/"></div>
+          <div class="field"><label for="cb-s3-access">Access Key ID</label><input type="text" id="cb-s3-access" value="${esc(ccfg.s3AccessKey || '')}" placeholder="Access Key ID"></div>
+          <div class="field"><label for="cb-s3-secret">Secret Access Key ${ccfg.s3SecretKey ? '<span class="badge badge-ok">Saved</span>' : ''}</label><input type="password" id="cb-s3-secret" placeholder="${ccfg.s3SecretKey ? 'Leave blank to keep saved secret' : 'Enter Secret Access Key'}"></div>
+        </div>
+        <div class="muted" style="font-size:12px;margin-bottom:10px;">Tip: For direct browser uploads to Cloudflare R2 / AWS S3 / Backblaze B2, allow <span class="mono">PUT</span> and <span class="mono">GET</span> in the bucket CORS policy.</div>`;
+    } else {
+      providerFields = `
+        <div class="form-grid">
+          <div class="field"><label for="cb-wh-url">HTTPS Backup Endpoint URL</label><input type="url" id="cb-wh-url" value="${esc(ccfg.webhookUrl || '')}" placeholder="https://your-backup-endpoint.example/backup"></div>
+          <div class="field"><label for="cb-wh-token">Bearer Token (optional) ${ccfg.webhookToken ? '<span class="badge badge-ok">Saved</span>' : ''}</label><input type="password" id="cb-wh-token" placeholder="${ccfg.webhookToken ? 'Leave blank to keep saved token' : 'Optional authorization token'}"></div>
+        </div>`;
+    }
+
     return `
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title" style="font-size:16px;">Install &amp; Share Offline App Link</h2>
-            <div class="cell-sub">Anyone opening this link can install the app on Laptop, Computer, Android, or iPhone and use it without internet.</div>
+            <h2 class="card-title" style="font-size:16px;">Hybrid Cloud Auto-Backup</h2>
+            <div class="cell-sub">Works 100% offline on this device and automatically backs up to cloud storage whenever internet is connected.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${cs.configured ? `<button type="button" id="cloud-backup-now-btn" class="btn btn-primary" ${cs.inFlight ? 'disabled' : ''}>${cs.inFlight ? 'Backing Up…' : 'Backup to Cloud Now'}</button>` : ''}
+            ${cs.configured && activeProvider !== 'webhook' ? '<button type="button" id="cloud-restore-btn" class="btn">Restore Latest from Cloud</button>' : ''}
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:16px;">
+          <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+            <div class="muted" style="font-size:12px;">Connection</div>
+            <div style="font-weight:700;font-size:15px;margin-top:2px;">${state.online ? '<span class="badge badge-ok">Online</span>' : '<span class="badge badge-warn">Offline</span>'}</div>
+          </div>
+          <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+            <div class="muted" style="font-size:12px;">Cloud Backup Status</div>
+            <div style="margin-top:2px;">${cloudStatusBadgeHTML(cs)}</div>
+          </div>
+          <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+            <div class="muted" style="font-size:12px;">Last Cloud Snapshot</div>
+            <div style="font-size:12.5px;margin-top:4px;">${lastAt ? `<strong>${esc(lastAt)}</strong><br>` : ''}<span class="muted">${esc(cs.message || 'Configure a cloud bucket below.')}</span></div>
+          </div>
+        </div>
+
+        <form id="cloud-backup-form">
+          <div class="form-grid">
+            <div class="field" style="justify-content:center;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="cb-enabled" ${ccfg.enabled !== false ? 'checked' : ''}>
+                Automatically backup when internet is connected
+              </label>
+              <span class="helptext">Uploads changes automatically after edits or when reconnecting online.</span>
+            </div>
+            <div class="field">
+              <label for="cb-provider">Cloud Storage Provider</label>
+              <select id="cb-provider">
+                <option value="supabase" ${activeProvider === 'supabase' ? 'selected' : ''}>Supabase Storage (Recommended)</option>
+                <option value="s3" ${activeProvider === 's3' ? 'selected' : ''}>S3-Compatible (Cloudflare R2 / AWS S3 / B2)</option>
+                <option value="webhook" ${activeProvider === 'webhook' ? 'selected' : ''}>Custom HTTPS Webhook</option>
+              </select>
+            </div>
+          </div>
+          ${providerFields}
+          <button type="submit" class="btn btn-primary btn-sm">Save Cloud Backup Settings</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" style="font-size:16px;">Install &amp; Share App Link</h2>
+            <div class="cell-sub">Anyone opening this link can install the app on Laptop, Computer, Android, or iPhone.</div>
           </div>
         </div>
         <div class="field">
@@ -999,7 +1100,7 @@
       </div>
 
       <div class="card">
-        <div class="card-header"><h2 class="card-title">Pharmacy Settings &amp; Local Backup</h2></div>
+        <div class="card-header"><h2 class="card-title">Pharmacy Settings &amp; Local File Backup</h2></div>
         <form id="settings-form" style="margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--border);">
           <div class="form-grid">
             <div class="field"><label>Pharmacy Name</label><input type="text" id="cfg-name" value="${esc(cfg.pharmacyName)}" required></div>
@@ -1042,7 +1143,16 @@
     else bodyHtml = renderDashboard();
 
     const active = (name) => (state.route === name || (name === 'products' && state.route === 'product') || (name === 'reports' && state.route === 'report') ? 'active' : '');
-    const netBadge = state.online ? '<span class="role-chip" title="App works offline too">Offline Ready</span>' : '<span class="role-chip" style="background:var(--ok-soft);color:var(--ok);">Working Offline</span>';
+    const cs = state.cloudStatus;
+    let netBadge;
+    if (cs && cs.configured) {
+      if (cs.status === 'SYNCING') netBadge = '<span class="role-chip" style="background:var(--info-soft);color:var(--info);">Backing Up…</span>';
+      else if (cs.status === 'OK') netBadge = '<span class="role-chip" style="background:var(--ok-soft);color:var(--ok);">Cloud Backed Up</span>';
+      else if (cs.status === 'ERROR') netBadge = '<span class="role-chip" style="background:var(--danger-soft);color:var(--danger);">Backup Error</span>';
+      else netBadge = '<span class="role-chip" style="background:var(--warn-soft);color:var(--warn);">Backup Pending</span>';
+    } else {
+      netBadge = state.online ? '<span class="role-chip">Online</span>' : '<span class="role-chip" style="background:var(--ok-soft);color:var(--ok);">Offline</span>';
+    }
 
     document.getElementById('app-root').innerHTML = `
       <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
@@ -1425,6 +1535,77 @@
 
     if (state.route === 'backup') {
       bindInstallButton();
+      const cbProvider = document.getElementById('cb-provider');
+      if (cbProvider) {
+        cbProvider.addEventListener('change', (e) => {
+          state.cloudProviderDraft = e.target.value;
+          render();
+        });
+      }
+      const cbForm = document.getElementById('cloud-backup-form');
+      if (cbForm && Cloud) {
+        cbForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const provider = document.getElementById('cb-provider').value;
+          const prev = state.cloudCfg || {};
+          const patch = {
+            enabled: document.getElementById('cb-enabled').checked,
+            provider,
+          };
+          const prefixEl = document.getElementById('cb-prefix');
+          if (prefixEl) patch.prefix = prefixEl.value;
+          if (provider === 'supabase') {
+            patch.supabaseUrl = document.getElementById('cb-supa-url').value.trim().replace(/\/+$/, '');
+            patch.supabaseBucket = document.getElementById('cb-supa-bucket').value.trim();
+            const k = document.getElementById('cb-supa-key').value.trim();
+            patch.supabaseKey = k || prev.supabaseKey || '';
+          } else if (provider === 's3') {
+            patch.s3Endpoint = document.getElementById('cb-s3-endpoint').value.trim().replace(/\/+$/, '');
+            patch.s3Bucket = document.getElementById('cb-s3-bucket').value.trim();
+            patch.s3Region = document.getElementById('cb-s3-region').value.trim() || 'auto';
+            patch.s3AccessKey = document.getElementById('cb-s3-access').value.trim();
+            const sk = document.getElementById('cb-s3-secret').value.trim();
+            patch.s3SecretKey = sk || prev.s3SecretKey || '';
+          } else {
+            patch.webhookUrl = document.getElementById('cb-wh-url').value.trim();
+            const tk = document.getElementById('cb-wh-token').value.trim();
+            patch.webhookToken = tk || prev.webhookToken || '';
+          }
+          state.cloudProviderDraft = null;
+          await Cloud.saveConfig(patch);
+          addFlash('success', 'Cloud backup settings saved.');
+          await refreshData();
+          render();
+          if (patch.enabled && navigator.onLine) {
+            Cloud.scheduleAutoBackup(400);
+          }
+        });
+      }
+      const cbNowBtn = document.getElementById('cloud-backup-now-btn');
+      if (cbNowBtn && Cloud) {
+        cbNowBtn.addEventListener('click', async () => {
+          const res = await Cloud.backupNow({ force: true });
+          addFlash(res.ok ? 'success' : 'error', res.message);
+          await refreshData();
+          render();
+        });
+      }
+      const cbRestoreBtn = document.getElementById('cloud-restore-btn');
+      if (cbRestoreBtn && Cloud) {
+        cbRestoreBtn.addEventListener('click', async () => {
+          if (!window.confirm('Replace this device’s local data with the latest cloud backup?')) return;
+          try {
+            const res = await Cloud.restoreLatestFromCloud();
+            addFlash('success', res.message);
+            await refreshData();
+            render();
+          } catch (err) {
+            addFlash('error', err.message || 'Cloud restore failed.');
+            render();
+          }
+        });
+      }
+
       const copyBtn = document.getElementById('copy-share-btn');
       if (copyBtn) {
         copyBtn.addEventListener('click', () => {
@@ -1537,6 +1718,19 @@
     await refreshData();
     parseHash();
     render();
+
+    if (Cloud) {
+      Cloud.subscribe(async () => {
+        const [cfg, st] = await Promise.all([Cloud.getConfig(), Cloud.getStatus()]);
+        state.cloudCfg = cfg;
+        state.cloudStatus = st;
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (!['INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) {
+          render();
+        }
+      });
+      Cloud.startAutoBackupLoop();
+    }
   }
 
   boot();
