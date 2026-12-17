@@ -43,8 +43,8 @@ python3 manage.py collectstatic --noinput
 USER_COUNT="$(python3 -c "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE','pharmacy_project.settings'); django.setup(); from inventory.models import User; print(User.objects.count())")"
 if [[ "$USER_COUNT" == "0" ]]; then
   echo ""
-  echo "No staff users found yet. Let's create your Admin account (or press Ctrl+C to skip):"
-  python3 manage.py createsuperuser || true
+  echo "No staff users found yet. Creating default Admin (admin@pharmacy.local / Password123!)..."
+  python3 manage.py reset_default_user
 fi
 
 exec ./run_offline.sh --lan

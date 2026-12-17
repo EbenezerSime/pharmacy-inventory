@@ -532,3 +532,81 @@ class PharmacyInventoryTestSuite(TestCase):
             res2 = upload_backup_to_cloud_storage(force=False)
             self.assertTrue(res2['ok'])
             self.assertTrue(res2['skipped'])
+
+    def test_install_page_tunnel_sharing_and_reset_default_user(self):
+        from django.core.management import call_command
+        from inventory.tunnel import get_active_tunnel
+
+        # Public /install/ page renders without login and contains zero browser storage
+        res_install = self.client.get(reverse('install_app'))
+        self.assertEqual(res_install.status_code, 200)
+        install_html = res_install.content.decode('utf-8')
+        self.assertIn('manifest.json', install_html)
+        self.assertNotIn('localStorage', install_html)
+        self.assertNotIn('sessionStorage', install_html)
+        self.assertNotIn('indexedDB', install_html)
+
+        # Owner can start and stop a live HTTPS share link from /sync/
+        self.client.force_login(self.owner)
+        with patch('inventory.views.start_tunnel', return_value={
+            'ok': True,
+            'url': 'https://demo-pharmacy.trycloudflare.com',
+            'provider': 'cloudflared',
+            'pid': 99999,
+            'message': 'Live HTTPS share link ready',
+        }) as mock_start:
+            res_start = self.client.post(reverse('sync_status'), {'action': 'start_tunnel'})
+            self.assertRedirects(res_start, reverse('sync_status'))
+            mock_start.assert_called_once()
+
+        with patch('inventory.views.get_active_tunnel', return_value={
+            'active': True,
+            'url': 'https://demo-pharmacy.trycloudflare.com',
+            'provider': 'cloudflared',
+            'port': 8000,
+            'pid': 99999,
+            'started_at': None,
+        }):
+            res_sync = self.client.get(reverse('sync_status'))
+            self.assertContains(res_sync, 'https://demo-pharmacy.trycloudflare.com/install/')
+
+        with patch('inventory.views.stop_tunnel', return_value=True) as mock_stop:
+            res_stop = self.client.post(reverse('sync_status'), {'action': 'stop_tunnel'})
+            self.assertRedirects(res_stop, reverse('sync_status'))
+            mock_stop.assert_called_once()
+
+        # Non-active tunnel returns clean inactive state
+        with patch.dict('os.environ', {'SHARE_PUBLIC_URL': 'https://share.example.com'}):
+            self.assertTrue(get_active_tunnel()['active'])
+            self.assertEqual(get_active_tunnel()['url'], 'https://share.example.com')
+
+        # reset_default_user clears everything and creates one default Admin
+        receive_stock(
+            product=self.product,
+            supplier=self.supplier,
+            batch_number='B-RESET-1',
+            expiry_date=self.today + timedelta(days=60),
+            quantity=5,
+            cost_price=Decimal('2.00'),
+            user=self.owner,
+        )
+        self.assertGreater(User.objects.count(), 1)
+        self.assertEqual(Product.objects.count(), 1)
+
+        call_command('reset_default_user')
+
+        self.assertEqual(User.objects.count(), 1)
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(Supplier.objects.count(), 0)
+        self.assertEqual(Batch.objects.count(), 0)
+        self.assertEqual(StockMovement.objects.count(), 0)
+        default_admin = User.objects.get()
+        self.assertEqual(default_admin.email, 'admin@pharmacy.local')
+        self.assertTrue(default_admin.is_owner)
+
+        self.client.logout()
+        login_res = self.client.post(
+            reverse('login'),
+            {'identifier': 'admin@pharmacy.local', 'password': 'Password123!'},
+        )
+        self.assertRedirects(login_res, reverse('dashboard'))

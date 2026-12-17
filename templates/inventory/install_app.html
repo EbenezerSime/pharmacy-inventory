@@ -1,0 +1,133 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Install App — {{ PHARMACY_NAME }}</title>
+  <link rel="manifest" href="{% static 'manifest.json' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/icon.svg' %}">
+  <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="login-page">
+  <div class="login-card" style="max-width:480px;">
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px;">
+      <img src="{% static 'img/icon-192.png' %}" alt="{{ PHARMACY_NAME }}" width="52" height="52" style="border-radius:12px;border:1px solid var(--border);flex-shrink:0;">
+      <div>
+        <div style="font-weight:700;font-size:19px;letter-spacing:-0.01em;">{{ PHARMACY_NAME }}</div>
+        <div class="muted" style="font-size:13px;">Install like a normal app on your laptop, computer, or phone</div>
+      </div>
+    </div>
+
+    <div id="installed-banner" class="alert alert-success" style="display:none;">
+      <span><strong>App Installed!</strong> You are running {{ PHARMACY_NAME }} as an installed app.</span>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
+      <button type="button" id="install-primary-btn" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">
+        Install App on This Device
+      </button>
+      <a href="{% url 'login' %}" class="btn" style="width:100%;padding:10px;font-size:14px;text-align:center;">
+        Open &amp; Sign In
+      </a>
+    </div>
+
+    <div id="install-guide" style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;background:var(--bg);font-size:13px;color:var(--text-secondary);line-height:1.6;">
+      <div style="font-weight:700;color:var(--text);margin-bottom:8px;" id="guide-heading">How to install on your device</div>
+
+      <div id="guide-desktop" style="margin-bottom:8px;">
+        <strong>Windows / Mac / Linux (Chrome or Edge):</strong><br>
+        Click <strong>Install App on This Device</strong> above, or click the <strong>Install</strong> icon (<span class="mono">⊕</span>) at the right side of the browser address bar.
+      </div>
+
+      <div id="guide-android" style="margin-bottom:8px;">
+        <strong>Android Phone / Tablet (Chrome):</strong><br>
+        Tap <strong>Install App on This Device</strong> above, or tap browser menu (<strong>&vellip;</strong>) &rarr; <strong>Install app</strong> / <strong>Add to Home screen</strong>.
+      </div>
+
+      <div id="guide-ios" style="margin-bottom:0;">
+        <strong>iPhone / iPad (Safari):</strong><br>
+        Tap the <strong>Share</strong> button (<span style="font-weight:700;">&#x21E7;</span>) at the bottom/top of Safari &rarr; scroll down and tap <strong>Add to Home Screen</strong> &rarr; <strong>Add</strong>.
+      </div>
+
+      <div id="http-note" style="display:none;margin-top:10px;padding:9px 11px;background:var(--warn-soft);color:var(--warn);border-radius:var(--radius-sm);font-size:12.5px;">
+        <strong>Tip:</strong> One-tap automatic install requires an <span class="mono">https://</span> share link. Ask the pharmacy owner to open <strong>Share &amp; Install</strong> and click <strong>Start Live Install Link</strong>.
+      </div>
+    </div>
+
+    {% if share_qr_svg %}
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px;">
+      <div style="background:#fff;padding:8px;border-radius:8px;border:1px solid var(--border);width:96px;flex-shrink:0;">
+        {{ share_qr_svg|safe }}
+      </div>
+      <div style="font-size:12.5px;color:var(--text-secondary);">
+        <div style="font-weight:600;color:var(--text);">Send or scan on another device</div>
+        <div class="mono" style="word-break:break-all;margin-top:3px;font-size:11.5px;">{{ install_url }}</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
+  }
+
+  var deferredPrompt = null;
+  var installBtn = document.getElementById('install-primary-btn');
+  var installedBanner = document.getElementById('installed-banner');
+  var guideBox = document.getElementById('install-guide');
+  var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+
+  if (isStandalone) {
+    installedBanner.style.display = 'flex';
+    installBtn.style.display = 'none';
+  }
+
+  if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    document.getElementById('http-note').style.display = 'block';
+  }
+
+  var ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    document.getElementById('guide-ios').style.background = 'var(--primary-soft)';
+    document.getElementById('guide-ios').style.padding = '8px 10px';
+    document.getElementById('guide-ios').style.borderRadius = '6px';
+  } else if (/Android/i.test(ua)) {
+    document.getElementById('guide-android').style.background = 'var(--primary-soft)';
+    document.getElementById('guide-android').style.padding = '8px 10px';
+    document.getElementById('guide-android').style.borderRadius = '6px';
+  } else {
+    document.getElementById('guide-desktop').style.background = 'var(--primary-soft)';
+    document.getElementById('guide-desktop').style.padding = '8px 10px';
+    document.getElementById('guide-desktop').style.borderRadius = '6px';
+  }
+
+  window.addEventListener('beforeinstallprompt', function(e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.textContent = 'Install App Now (One-Click)';
+  });
+
+  installBtn.addEventListener('click', async function() {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      var choice = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      if (choice && choice.outcome === 'accepted') {
+        installedBanner.style.display = 'flex';
+        installBtn.style.display = 'none';
+      }
+      return;
+    }
+    guideBox.style.borderColor = 'var(--primary)';
+    guideBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  </script>
+</body>
+</html>

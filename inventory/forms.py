@@ -13,7 +13,7 @@ class EmailOrPhoneLoginForm(forms.Form):
     identifier = forms.CharField(
         label='Email or Phone',
         widget=forms.TextInput(
-            attrs={'placeholder': 'owner@pharmacy.local or +15550100', 'autofocus': True}
+            attrs={'placeholder': 'admin@pharmacy.local or +15550100', 'autofocus': True}
         ),
     )
     password = forms.CharField(

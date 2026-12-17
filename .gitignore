@@ -20,3 +20,8 @@ staticfiles/
 .vscode/
 .DS_Store
 *.log
+
+# Runtime share tunnel state & local tools
+.runtime_tunnel.json
+.runtime_tunnel.log
+.tools/

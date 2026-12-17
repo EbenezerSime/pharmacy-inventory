@@ -6,18 +6,45 @@
 <div class="card">
   <div class="card-header">
     <div>
-      <h2 class="card-title" style="font-size:16px;">Send Link to Install on Laptop, Computer or Phone</h2>
-      <div class="cell-sub">Send this link or let someone scan the QR code to open and install the app on their device.</div>
+      <h2 class="card-title" style="font-size:16px;">Send Link to Install on Laptop, Computer or Phone (No Deploy Needed)</h2>
+      <div class="cell-sub">Generate a live HTTPS link straight from this computer so others can open and install the app like a normal app — no Render or cloud hosting needed.</div>
     </div>
-    <button type="button" class="btn btn-primary pwa-install-trigger" style="display:none;" onclick="window.triggerPwaInstall()">
-      Install on This Device
-    </button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn pwa-install-trigger" style="display:none;" onclick="window.triggerPwaInstall()">
+        Install on This Device
+      </button>
+      {% if tunnel.active and tunnel.provider != 'env' %}
+      <form method="post" style="margin:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="stop_tunnel">
+        <button type="submit" class="btn">Stop Public Link</button>
+      </form>
+      {% elif not tunnel.active %}
+      <form method="post" style="margin:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="start_tunnel">
+        <button type="submit" class="btn btn-primary">Start Live Install Link</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
+
+  {% if tunnel.active %}
+  <div style="padding:10px 12px;background:var(--ok-soft);color:var(--ok);border-radius:var(--radius-sm);font-size:13px;margin-bottom:14px;">
+    <strong>Live Public HTTPS Link Active</strong> (via <span class="mono">{{ tunnel.provider }}</span>) — Send the link below to anyone on laptop, computer, Android, or iPhone. Keep this app running on your computer while others use it.
+  </div>
+  {% else %}
+  <div style="padding:10px 12px;background:var(--info-soft);color:var(--info);border-radius:var(--radius-sm);font-size:13px;margin-bottom:14px;">
+    <strong>Instant Share (No Render / Cloud Deploy):</strong> Click <strong>Start Live Install Link</strong> above (or run <code class="mono">./run_offline.sh --share</code>) to get a public <code class="mono">https://</code> install link &amp; QR code immediately.
+  </div>
+  {% endif %}
 
   <div class="grid-2" style="margin-bottom:0;align-items:center;">
     <div>
       <div class="field">
-        <label for="share-link-input">Shareable App Link</label>
+        <label for="share-link-input">
+          {% if tunnel.active %}Public Install Link (Works Anywhere Over Internet){% else %}Local Share &amp; Install Link (Same Wi-Fi){% endif %}
+        </label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <input type="text" id="share-link-input" value="{{ share_url }}" readonly class="mono" style="flex:1;min-width:200px;">
           <button type="button" class="btn btn-primary" onclick="copyShareLink()">Copy Link</button>
@@ -26,15 +53,17 @@
         <span id="copy-feedback" class="helptext" style="color:var(--ok);display:none;">Link copied!</span>
       </div>
 
+      {% if tunnel.active and lan_share_url %}
+      <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
+        <strong>Direct Sign-In URL:</strong> <span class="mono">{{ public_app_url }}</span><br>
+        <strong>Same Wi-Fi / Offline URL:</strong> <span class="mono">{{ lan_share_url }}</span>
+      </div>
+      {% endif %}
+
       <div style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
-        <div><strong>On Laptop / Computer (Chrome or Edge):</strong> Open the link and click the <strong>Install</strong> icon in the address bar (or the <strong>Install App</strong> button).</div>
-        <div style="margin-top:6px;"><strong>On Android Phone (Chrome):</strong> Open the link &rarr; tap menu (&vellip;) &rarr; <strong>Install app</strong> / <strong>Add to Home screen</strong>.</div>
+        <div><strong>On Laptop / Computer (Chrome or Edge):</strong> Open the link and click <strong>Install App Now</strong> (or the Install icon in the address bar).</div>
+        <div style="margin-top:6px;"><strong>On Android Phone (Chrome):</strong> Open the link &rarr; tap <strong>Install App Now</strong> (or menu &vellip; &rarr; <strong>Install app</strong>).</div>
         <div style="margin-top:6px;"><strong>On iPhone / iPad (Safari):</strong> Open the link &rarr; tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong>.</div>
-        {% if '127.0.0.1' in share_url or '192.168.' in share_url or '10.' in share_url %}
-        <div style="margin-top:10px;padding:10px 12px;background:var(--warn-soft);color:var(--warn);border-radius:var(--radius-sm);font-size:12.5px;">
-          <strong>Local Wi-Fi Note:</strong> This address works on devices connected to your same Wi-Fi. To send an install link that works anywhere over the internet (and supports one-tap install on every phone), deploy to a free HTTPS host using <code class="mono">render.yaml</code> or <code class="mono">Dockerfile</code>.
-        </div>
-        {% endif %}
       </div>
     </div>
 

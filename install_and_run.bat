@@ -36,8 +36,8 @@ python manage.py collectstatic --noinput
 for /f "delims=" %%C in ('python -c "import os,django; os.environ.setdefault('DJANGO_SETTINGS_MODULE','pharmacy_project.settings'); django.setup(); from inventory.models import User; print(User.objects.count())"') do set UCOUNT=%%C
 if "%UCOUNT%"=="0" (
   echo.
-  echo Create your Admin account:
-  python manage.py createsuperuser
+  echo Creating default Admin account (admin@pharmacy.local / Password123!)...
+  python manage.py reset_default_user
 )
 
 start "" /b python manage.py sync_remote --watch --interval 60

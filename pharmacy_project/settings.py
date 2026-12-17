@@ -9,9 +9,6 @@ https://docs.djangoproject.com/en/5.2/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
-import os
-import dj_database_url
-
 import importlib.util
 import os
 from pathlib import Path
@@ -85,10 +82,22 @@ for _paas_host in (
         if _origin not in CSRF_TRUSTED_ORIGINS:
             CSRF_TRUSTED_ORIGINS.append(_origin)
 
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+USE_X_FORWARDED_HOST = True
+
+for _tunnel_origin in (
+    'https://*.trycloudflare.com',
+    'https://*.lhr.life',
+    'https://*.localhost.run',
+    'https://*.ngrok-free.app',
+    'https://*.ngrok-free.dev',
+    'https://*.ngrok.io',
+):
+    if _tunnel_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_tunnel_origin)
+
 HTTPS_ENABLED = os.environ.get('HTTPS_ENABLED', 'False').lower() in ('1', 'true', 'yes')
 if HTTPS_ENABLED:
-    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-    USE_X_FORWARDED_HOST = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
@@ -221,12 +230,7 @@ def build_database_config(env: dict | None = None) -> tuple[dict, str]:
 
 
 _default_db, APP_MODE = build_database_config()
-DATABASES = {DATABASES = {
-    'default': dj_database_url.config(
-        default=os.environ.get('DATABASE_URL'),
-        conn_max_age=600
-    )
-}}
+DATABASES = {'default': _default_db}
 
 SYNC_NODE_NAME = os.environ.get('SYNC_NODE_NAME', f'{APP_MODE}-node')
 SYNC_REMOTE_URL = os.environ.get('SYNC_REMOTE_URL', '').strip().rstrip('/')

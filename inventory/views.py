@@ -1,5 +1,6 @@
 from datetime import date
 import json
+import os
 import socket
 
 from django.conf import settings
@@ -68,6 +69,12 @@ from .services import (
     sell_cart_fefo,
     snapshot_fields,
     write_off_expired_batch,
+)
+from .tunnel import (
+    find_tunnel_provider,
+    get_active_tunnel,
+    start_tunnel,
+    stop_tunnel,
 )
 
 
@@ -152,6 +159,27 @@ def _build_qr_svg(url: str) -> str:
         return img.to_string(encoding='unicode')
     except Exception:
         return ''
+
+
+@require_GET
+def install_app_view(request):
+    """Public install landing page so anyone with the link can install the app on laptop or phone."""
+    tunnel = get_active_tunnel()
+    if tunnel['active']:
+        install_url = f"{tunnel['url']}/install/"
+        app_url = f"{tunnel['url']}/"
+    else:
+        install_url = request.build_absolute_uri('/install/')
+        app_url = request.build_absolute_uri('/')
+    return render(
+        request,
+        'inventory/install_app.html',
+        {
+            'install_url': install_url,
+            'app_url': app_url,
+            'share_qr_svg': _build_qr_svg(install_url),
+        },
+    )
 
 
 def login_view(request):
@@ -758,6 +786,30 @@ def sync_status_view(request):
                 messages.error(request, result['message'])
             return redirect('sync_status')
 
+        if action == 'start_tunnel':
+            raw_port = str(request.get_port() or '').strip()
+            if raw_port in ('', '80', '443'):
+                local_port = int(os.environ.get('PORT', '8000') or 8000)
+            else:
+                try:
+                    local_port = int(raw_port)
+                except ValueError:
+                    local_port = 8000
+            result = start_tunnel(port=local_port)
+            if result['ok']:
+                messages.success(request, result['message'])
+            else:
+                messages.error(request, result['message'])
+            return redirect('sync_status')
+
+        if action == 'stop_tunnel':
+            stopped = stop_tunnel()
+            if stopped:
+                messages.info(request, 'Public share link stopped.')
+            else:
+                messages.info(request, 'No active public share link was running.')
+            return redirect('sync_status')
+
     remote_url = (getattr(settings, 'SYNC_REMOTE_URL', '') or state.remote_url or '').strip()
     token_configured = bool(getattr(settings, 'SYNC_API_TOKEN', '') or state.api_token)
     cloud_cfg = get_cloud_backup_config(state)
@@ -768,11 +820,26 @@ def sync_status_view(request):
     port_suffix = '' if (scheme == 'http' and port == '80') or (scheme == 'https' and port == '443') else f':{port}'
     lan_urls = [f'{scheme}://{ip}{port_suffix}/' for ip in _get_lan_ipv4_addresses()]
     current_url = request.build_absolute_uri('/')
-    share_url = (
+    lan_share_url = (
         lan_urls[0]
         if lan_urls and ('127.0.0.1' in current_url or 'localhost' in current_url)
         else current_url
     )
+
+    tunnel = get_active_tunnel()
+    tunnel_provider, _ = find_tunnel_provider()
+    if tunnel['active']:
+        public_app_url = f"{tunnel['url']}/"
+        public_install_url = f"{tunnel['url']}/install/"
+        share_url = public_install_url
+    else:
+        public_app_url = ''
+        public_install_url = ''
+        share_url = (
+            f"{lan_share_url.rstrip('/')}/install/"
+            if lan_share_url
+            else request.build_absolute_uri('/install/')
+        )
     share_qr_svg = _build_qr_svg(share_url)
 
     return render(
@@ -790,6 +857,11 @@ def sync_status_view(request):
             'db_engine': settings.DATABASES['default']['ENGINE'].rsplit('.', 1)[-1],
             'current_url': current_url,
             'lan_urls': lan_urls,
+            'lan_share_url': lan_share_url,
+            'tunnel': tunnel,
+            'tunnel_provider': tunnel_provider,
+            'public_app_url': public_app_url,
+            'public_install_url': public_install_url,
             'share_url': share_url,
             'share_qr_svg': share_qr_svg,
         },

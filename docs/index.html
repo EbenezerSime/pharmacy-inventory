@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>CarePlus Community Pharmacy</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./img/icon.svg">
+  <link rel="apple-touch-icon" href="./img/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/app.css">
+  <style>
+    @media print {
+      .sidebar, .topbar, .mobile-bottom-nav, .no-print { display: none !important; }
+      .main-col, .content { margin: 0 !important; padding: 0 !important; }
+      .card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root">
+    <div class="login-page">
+      <div class="login-card" style="text-align:center;">
+        <div class="brand-mark" style="width:48px;height:48px;font-size:20px;margin:0 auto 12px;">Rx</div>
+        <div style="font-weight:700;font-size:17px;">Loading Offline App…</div>
+        <div class="muted" style="font-size:13px;margin-top:4px;">Preparing local pharmacy database</div>
+      </div>
+    </div>
+  </div>
+  <script src="./js/db.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

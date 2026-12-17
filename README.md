@@ -32,20 +32,40 @@ A beginner-friendly, auditable pharmacy inventory management web application bui
 
 ---
 
-# Running Offline & Online (Laptop, Computer & Phone — Zero Browser Storage)
+# Running Offline & Online (Laptop, Computer & Phone)
 
-This application never stores inventory, sales, or patient data in the browser (`localStorage`, `IndexedDB`, or browser HTTP cache). It runs as a responsive web app (with an installable phone home-screen manifest) accessible simultaneously from any laptop, desktop computer, or phone.
+### Option 1 (Recommended for Zero-Internet Phones & Laptops): True Offline-First App (`docs/` / GitHub Pages)
+The `docs/` folder is a complete **offline-first installable PWA** (IndexedDB + Service Worker cache) that requires **no Render/backend deployment** and **opens & runs with zero internet** after installing on Windows, macOS, Linux, Android, or iPhone:
+1. Push to GitHub and enable **Settings → Pages → Source: Deploy from a branch (`main` / `/docs`)**.
+2. Send your GitHub Pages link (e.g. `https://<username>.github.io/<repo>/`) to anyone.
+3. They open the link once and tap **Install App** (or **Share → Add to Home Screen** on iPhone).
+4. After installing, it opens and runs completely offline on their device (default Admin login: `admin@pharmacy.local` / `Password123!`), with JSON backup/restore built in.
 
-### 1. Local & Wi-Fi / LAN Mode (Laptop + Phone on the Same Wi-Fi)
-Uses SQLite with WAL mode enabled so multiple pharmacy counters and phones on your local Wi-Fi network can work concurrently without internet access:
+### Option 2: Shared Multi-User Django Server (Zero Browser Storage)
+This Django backend never stores inventory, sales, or patient data in the browser (`localStorage`, `IndexedDB`, or browser HTTP cache). It runs as a responsive web app accessible simultaneously from any laptop, desktop computer, or phone.
+
+### 1. Local, Wi-Fi / LAN & Instant Public Share Link (No Render / Cloud Deploy Needed)
+Uses SQLite with WAL mode enabled so multiple pharmacy counters and phones can work concurrently without deploying to Render:
 ```bash
 # Laptop/computer only (http://127.0.0.1:8000)
 ./run_offline.sh
 
 # Laptop + Phone + other counters on local Wi-Fi (http://<local-ip>:8000)
 ./run_offline.sh --lan
+
+# Instant Public HTTPS Share Link (works anywhere on laptop, computer, Android & iPhone)
+./run_offline.sh --share
+# or ./share_and_run.sh (Windows: double-click share_and_run.bat)
 ```
-On your phone, open Chrome (Android) or Safari (iPhone), visit `http://<local-ip>:8000` (also shown in **Sync & Connect Devices** inside the app), and optionally tap **Add to Home Screen**.
+You can also click **Start Live Install Link** directly inside **Share, Install & Backup** (`/sync/`) while running locally. It creates a live `https://...` install link (`/install/`) and QR code without deploying anywhere — anyone you send the link to can install it like a normal app on Windows, macOS, Linux, Android, or iPhone.
+
+### Default Admin Account (and Reset Command)
+To reset the database (clear all users, inventory, and logs) and create one clean default Admin user:
+```bash
+python3 manage.py reset_default_user
+```
+Default login:
+- **Admin**: `admin@pharmacy.local` / `Password123!`
 
 ### Demo Credentials (created by `seed_pharmacy`)
 - **Admin**: `owner@pharmacy.local` or `+15550101` / `Password123!`

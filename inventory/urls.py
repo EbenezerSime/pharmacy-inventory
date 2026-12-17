@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path('health/', views.health_check_view, name='health_check'),
     path('sw.js', views.service_worker_view, name='service_worker'),
+    path('install/', views.install_app_view, name='install_app'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('', views.dashboard_view, name='dashboard'),
