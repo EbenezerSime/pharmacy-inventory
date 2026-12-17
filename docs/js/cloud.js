@@ -392,7 +392,18 @@
       throw new Error('Restore from cloud is supported for Supabase Storage and S3-compatible buckets.');
     }
 
+    const prevUser = await DB.getCurrentUser();
     await DB.importBackupJson(payload);
+    // Preserve active admin session if present in restored backup
+    if (prevUser) {
+      const snap = await DB.loadSnapshot();
+      const matched =
+        snap.users.find((u) => prevUser.email && u.email && u.email.toLowerCase() === prevUser.email.toLowerCase()) ||
+        snap.users.find((u) => u.id === prevUser.id);
+      if (matched && matched.isActive) {
+        await DB.setSetting('sessionUserId', matched.id);
+      }
+    }
     // Preserve current cloud config and mark current state backed up
     await DB.setSetting('cloudBackupConfig', cfg);
     const fingerprint = await computeDataFingerprint();
@@ -427,6 +438,16 @@
     });
     window.addEventListener('offline', () => {
       notify();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        scheduleAutoBackup(1000);
+      }
+    });
+    window.addEventListener('focus', () => {
+      if (navigator.onLine) {
+        scheduleAutoBackup(1500);
+      }
     });
     setTimeout(() => {
       scheduleAutoBackup(500);

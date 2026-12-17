@@ -4,9 +4,182 @@
 
   const DB_NAME = 'careplus_pharmacy_offline_v1';
   const DB_VERSION = 1;
+  const SQLITE_DB = 'careplus_pharmacy';
   const STORES = ['users', 'suppliers', 'products', 'batches', 'movements', 'settings'];
 
   let _dbPromise = null;
+  let _sqliteReadyPromise = null;
+
+  function getNativeSQLite() {
+    const cap = global.Capacitor;
+    if (
+      cap &&
+      typeof cap.isNativePlatform === 'function' &&
+      cap.isNativePlatform() &&
+      cap.Plugins &&
+      cap.Plugins.CapacitorSQLite
+    ) {
+      return cap.Plugins.CapacitorSQLite;
+    }
+    return null;
+  }
+
+  function getStorageMode() {
+    return getNativeSQLite() ? 'Native Device SQLite' : 'Browser IndexedDB';
+  }
+
+  const SQLITE_SCHEMAS = `
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT,
+      phone TEXT,
+      role TEXT NOT NULL,
+      isActive INTEGER NOT NULL DEFAULT 1,
+      passwordHash TEXT NOT NULL,
+      createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS suppliers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      contact TEXT NOT NULL,
+      terms TEXT,
+      isActive INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      genericName TEXT,
+      category TEXT NOT NULL,
+      unit TEXT NOT NULL,
+      barcode TEXT,
+      reorderLevel INTEGER NOT NULL DEFAULT 10,
+      sellingPrice REAL NOT NULL DEFAULT 0,
+      isActive INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      productId INTEGER NOT NULL,
+      supplierId INTEGER,
+      batchNumber TEXT NOT NULL,
+      expiryDate TEXT NOT NULL,
+      costPrice REAL NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      productId INTEGER NOT NULL,
+      batchId INTEGER NOT NULL,
+      movementType TEXT NOT NULL,
+      quantityDelta INTEGER NOT NULL,
+      unitPrice REAL NOT NULL DEFAULT 0,
+      reason TEXT,
+      reference TEXT,
+      performedById INTEGER NOT NULL,
+      performedByName TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      valueJson TEXT NOT NULL
+    );
+  `;
+
+  async function ensureNativeSQLite() {
+    const plugin = getNativeSQLite();
+    if (!plugin) return null;
+    if (_sqliteReadyPromise) return _sqliteReadyPromise;
+
+    _sqliteReadyPromise = (async () => {
+      if (typeof plugin.checkConnectionsConsistency === 'function') {
+        await plugin.checkConnectionsConsistency().catch(() => {});
+      }
+      const connRes = await plugin.isConnection({ database: SQLITE_DB, readonly: false });
+      if (!connRes || !connRes.result) {
+        await plugin.createConnection({
+          database: SQLITE_DB,
+          encrypted: false,
+          mode: 'no-encryption',
+          version: 1,
+          readonly: false,
+        });
+      }
+      const openRes = await plugin.isDBOpen({ database: SQLITE_DB, readonly: false });
+      if (!openRes || !openRes.result) {
+        await plugin.open({ database: SQLITE_DB, readonly: false });
+      }
+      await plugin.execute({ database: SQLITE_DB, statements: SQLITE_SCHEMAS });
+      return plugin;
+    })().catch((err) => {
+      _sqliteReadyPromise = null;
+      throw err;
+    });
+
+    return _sqliteReadyPromise;
+  }
+
+  function sqliteNormalizeRow(storeName, row) {
+    if (!row) return row;
+    if (storeName === 'settings') {
+      let val = null;
+      try { val = JSON.parse(row.valueJson); } catch (_) {}
+      return { key: row.key, value: val };
+    }
+    const copy = { ...row };
+    if ('isActive' in copy) copy.isActive = Boolean(copy.isActive);
+    return copy;
+  }
+
+  const SQLITE_COLUMNS = {
+    users: ['name', 'email', 'phone', 'role', 'isActive', 'passwordHash', 'createdAt'],
+    suppliers: ['name', 'contact', 'terms', 'isActive', 'createdAt'],
+    products: ['name', 'genericName', 'category', 'unit', 'barcode', 'reorderLevel', 'sellingPrice', 'isActive', 'createdAt'],
+    batches: ['productId', 'supplierId', 'batchNumber', 'expiryDate', 'costPrice', 'createdAt'],
+    movements: ['productId', 'batchId', 'movementType', 'quantityDelta', 'unitPrice', 'reason', 'reference', 'performedById', 'performedByName', 'createdAt'],
+  };
+
+  function sqliteRowValues(storeName, record, cols) {
+    return cols.map((c) => {
+      const v = record[c];
+      if (c === 'isActive') return v === false || v === 0 ? 0 : 1;
+      if (v === undefined) return null;
+      return v;
+    });
+  }
+
+  async function sqlitePutRecord(plugin, storeName, record) {
+    if (storeName === 'settings') {
+      await plugin.run({
+        database: SQLITE_DB,
+        statement: 'INSERT OR REPLACE INTO settings (key, valueJson) VALUES (?, ?);',
+        values: [record.key, JSON.stringify(record.value === undefined ? null : record.value)],
+        transaction: true,
+      });
+      return record.key;
+    }
+    const cols = SQLITE_COLUMNS[storeName];
+    if (record.id != null) {
+      const allCols = ['id', ...cols];
+      const placeholders = allCols.map(() => '?').join(', ');
+      await plugin.run({
+        database: SQLITE_DB,
+        statement: `INSERT OR REPLACE INTO ${storeName} (${allCols.join(', ')}) VALUES (${placeholders});`,
+        values: [record.id, ...sqliteRowValues(storeName, record, cols)],
+        transaction: true,
+      });
+      return record.id;
+    }
+    const placeholders = cols.map(() => '?').join(', ');
+    const res = await plugin.run({
+      database: SQLITE_DB,
+      statement: `INSERT INTO ${storeName} (${cols.join(', ')}) VALUES (${placeholders});`,
+      values: sqliteRowValues(storeName, record, cols),
+      transaction: true,
+    });
+    return res && res.changes ? res.changes.lastId : null;
+  }
 
   function todayISO() {
     const d = new Date();
@@ -183,18 +356,38 @@
   }
 
   async function getAll(storeName) {
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      const res = await sqlite.query({ database: SQLITE_DB, statement: `SELECT * FROM ${storeName};`, values: [] });
+      return (res.values || []).map((r) => sqliteNormalizeRow(storeName, r));
+    }
     const db = await openDB();
     const tx = db.transaction(storeName, 'readonly');
     return reqToPromise(tx.objectStore(storeName).getAll());
   }
 
   async function getByKey(storeName, key) {
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      const keyCol = storeName === 'settings' ? 'key' : 'id';
+      const res = await sqlite.query({
+        database: SQLITE_DB,
+        statement: `SELECT * FROM ${storeName} WHERE ${keyCol} = ? LIMIT 1;`,
+        values: [key],
+      });
+      const row = res.values && res.values[0];
+      return row ? sqliteNormalizeRow(storeName, row) : undefined;
+    }
     const db = await openDB();
     const tx = db.transaction(storeName, 'readonly');
     return reqToPromise(tx.objectStore(storeName).get(key));
   }
 
   async function putRecord(storeName, record) {
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      return sqlitePutRecord(sqlite, storeName, record);
+    }
     const db = await openDB();
     const tx = db.transaction(storeName, 'readwrite');
     const key = await reqToPromise(tx.objectStore(storeName).put(record));
@@ -525,16 +718,50 @@
       throw new Error('Cost price cannot be negative.');
     }
 
-    const db = await openDB();
     const batches = await getAll('batches');
     let batch = batches.find(
       (b) => b.productId === productId && b.batchNumber.toLowerCase() === batchNumber.toLowerCase()
     );
+    const now = new Date().toISOString();
 
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      let batchId;
+      if (batch) {
+        batch.expiryDate = expiryDate;
+        batch.costPrice = Number(costPrice.toFixed(2));
+        if (supplierId) batch.supplierId = supplierId;
+        batchId = await sqlitePutRecord(sqlite, 'batches', batch);
+      } else {
+        batchId = await sqlitePutRecord(sqlite, 'batches', {
+          productId,
+          supplierId,
+          batchNumber,
+          expiryDate,
+          costPrice: Number(costPrice.toFixed(2)),
+          createdAt: now,
+        });
+      }
+      await sqlitePutRecord(sqlite, 'movements', {
+        productId,
+        batchId,
+        movementType: 'RECEIVED',
+        quantityDelta: quantity,
+        unitPrice: Number(costPrice.toFixed(2)),
+        reason: notes,
+        reference,
+        performedById: user.id,
+        performedByName: user.name,
+        createdAt: now,
+      });
+      notifyDataChange();
+      return batchId;
+    }
+
+    const db = await openDB();
     const tx = db.transaction(['batches', 'movements'], 'readwrite');
     const batchStore = tx.objectStore('batches');
     const mvStore = tx.objectStore('movements');
-    const now = new Date().toISOString();
 
     let batchId;
     if (batch) {
@@ -609,6 +836,15 @@
       }
     }
 
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      for (const mv of plannedMovements) {
+        await sqlitePutRecord(sqlite, 'movements', mv);
+      }
+      notifyDataChange();
+      return plannedMovements.length;
+    }
+
     const db = await openDB();
     const tx = db.transaction('movements', 'readwrite');
     const store = tx.objectStore('movements');
@@ -631,22 +867,28 @@
       throw new Error(`Adjustment would bring batch below zero (current: ${batch.quantity}).`);
     }
     const reasonText = reasonDetail ? `${reasonCategory}: ${reasonDetail}` : reasonCategory;
+    const mv = {
+      productId: batch.productId,
+      batchId: batch.id,
+      movementType: 'ADJUSTED',
+      quantityDelta: delta,
+      unitPrice: 0,
+      reason: reasonText,
+      reference: (reference || '').trim(),
+      performedById: user.id,
+      performedByName: user.name,
+      createdAt: new Date().toISOString(),
+    };
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      await sqlitePutRecord(sqlite, 'movements', mv);
+      notifyDataChange();
+      return;
+    }
+
     const db = await openDB();
     const tx = db.transaction('movements', 'readwrite');
-    await reqToPromise(
-      tx.objectStore('movements').add({
-        productId: batch.productId,
-        batchId: batch.id,
-        movementType: 'ADJUSTED',
-        quantityDelta: delta,
-        unitPrice: 0,
-        reason: reasonText,
-        reference: (reference || '').trim(),
-        performedById: user.id,
-        performedByName: user.name,
-        createdAt: new Date().toISOString(),
-      })
-    );
+    await reqToPromise(tx.objectStore('movements').add(mv));
     await txDone(tx);
     notifyDataChange();
   }
@@ -657,22 +899,28 @@
     if (!batch) throw new Error('Batch not found.');
     if (!batch.isExpired) throw new Error('Only expired batches can be written off.');
     if (batch.quantity <= 0) throw new Error('Batch already has zero quantity.');
+    const mv = {
+      productId: batch.productId,
+      batchId: batch.id,
+      movementType: 'EXPIRED',
+      quantityDelta: -batch.quantity,
+      unitPrice: Number(batch.costPrice || 0),
+      reason: `Expired on ${batch.expiryDate}`,
+      reference: `EXP-${batch.batchNumber}`,
+      performedById: user.id,
+      performedByName: user.name,
+      createdAt: new Date().toISOString(),
+    };
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      await sqlitePutRecord(sqlite, 'movements', mv);
+      notifyDataChange();
+      return;
+    }
+
     const db = await openDB();
     const tx = db.transaction('movements', 'readwrite');
-    await reqToPromise(
-      tx.objectStore('movements').add({
-        productId: batch.productId,
-        batchId: batch.id,
-        movementType: 'EXPIRED',
-        quantityDelta: -batch.quantity,
-        unitPrice: Number(batch.costPrice || 0),
-        reason: `Expired on ${batch.expiryDate}`,
-        reference: `EXP-${batch.batchNumber}`,
-        performedById: user.id,
-        performedByName: user.name,
-        createdAt: new Date().toISOString(),
-      })
-    );
+    await reqToPromise(tx.objectStore('movements').add(mv));
     await txDone(tx);
     notifyDataChange();
   }
@@ -829,6 +1077,18 @@
     if (!payload || !payload.data || !Array.isArray(payload.data.users)) {
       throw new Error('Invalid backup file format.');
     }
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      for (const storeName of STORES) {
+        await sqlite.run({ database: SQLITE_DB, statement: `DELETE FROM ${storeName};`, values: [], transaction: true });
+        const rows = Array.isArray(payload.data[storeName]) ? payload.data[storeName] : [];
+        for (const row of rows) {
+          await sqlitePutRecord(sqlite, storeName, row);
+        }
+      }
+      await ensureInitialized();
+      return;
+    }
     const db = await openDB();
     const tx = db.transaction(STORES, 'readwrite');
     for (const storeName of STORES) {
@@ -844,6 +1104,14 @@
   }
 
   async function resetToDefaultAdmin() {
+    const sqlite = await ensureNativeSQLite();
+    if (sqlite) {
+      for (const storeName of STORES) {
+        await sqlite.run({ database: SQLITE_DB, statement: `DELETE FROM ${storeName};`, values: [], transaction: true });
+      }
+      await ensureInitialized();
+      return getCurrentUser();
+    }
     const db = await openDB();
     const tx = db.transaction(STORES, 'readwrite');
     for (const storeName of STORES) {
@@ -879,6 +1147,7 @@
 
   global.PharmacyDB = {
     todayISO,
+    getStorageMode,
     ensureInitialized,
     getConfig,
     getSetting,

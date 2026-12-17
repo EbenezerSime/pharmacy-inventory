@@ -59,8 +59,17 @@
     state.flash.push({ type, text });
   }
 
+  function isNativeApp() {
+    return Boolean(
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === 'function' &&
+      window.Capacitor.isNativePlatform()
+    );
+  }
+
   function isStandalone() {
     return (
+      isNativeApp() ||
       (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
       window.navigator.standalone === true
     );
@@ -1046,8 +1055,9 @@
 
         <div class="grid-3" style="margin-bottom:16px;">
           <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
-            <div class="muted" style="font-size:12px;">Connection</div>
+            <div class="muted" style="font-size:12px;">Connection &amp; Storage</div>
             <div style="font-weight:700;font-size:15px;margin-top:2px;">${state.online ? '<span class="badge badge-ok">Online</span>' : '<span class="badge badge-warn">Offline</span>'}</div>
+            <div class="muted" style="font-size:11.5px;margin-top:4px;">Engine: <strong>${esc(DB.getStorageMode())}</strong></div>
           </div>
           <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
             <div class="muted" style="font-size:12px;">Cloud Backup Status</div>
@@ -1677,7 +1687,7 @@
   }
 
   async function boot() {
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && !isNativeApp()) {
       const hadController = Boolean(navigator.serviceWorker.controller);
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -1714,10 +1724,23 @@
       render();
     });
 
-    await DB.ensureInitialized();
-    await refreshData();
-    parseHash();
-    render();
+    try {
+      await DB.ensureInitialized();
+      await refreshData();
+      parseHash();
+      render();
+    } catch (err) {
+      document.getElementById('app-root').innerHTML = `
+        <div class="login-page">
+          <div class="login-card">
+            <h2 style="margin:0 0 8px;font-size:17px;color:var(--danger);">Local Database Error</h2>
+            <p class="muted" style="font-size:13px;margin:0 0 12px;">${esc(err && err.message ? err.message : String(err))}</p>
+            <button type="button" class="btn btn-primary" onclick="window.location.reload()">Retry</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     if (Cloud) {
       Cloud.subscribe(async () => {

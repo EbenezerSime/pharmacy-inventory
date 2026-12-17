@@ -1,0 +1,13 @@
+{
+  "appId": "com.careplus.pharmacy",
+  "appName": "CarePlus Pharmacy",
+  "webDir": "docs",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorSQLite": {
+      "androidIsEncryption": false
+    }
+  }
+}

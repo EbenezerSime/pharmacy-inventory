@@ -1,0 +1,18 @@
+{
+  "name": "careplus-pharmacy",
+  "version": "1.0.0",
+  "description": "CarePlus Community Pharmacy offline-first Android app with native SQLite and hybrid cloud auto-backup",
+  "private": true,
+  "scripts": {
+    "cap:add": "npx cap add android",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/sqlite": "^6.0.2",
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

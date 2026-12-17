@@ -25,3 +25,10 @@ staticfiles/
 .runtime_tunnel.json
 .runtime_tunnel.log
 .tools/
+
+# Capacitor / Android APK build outputs (generated in CI or locally)
+node_modules/
+android/
+.capacitor/
+dist/
+*.apk
