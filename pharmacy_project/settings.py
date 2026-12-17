@@ -9,6 +9,8 @@ https://docs.djangoproject.com/en/5.2/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
+import os
+import dj_database_url
 
 import importlib.util
 import os
@@ -219,7 +221,12 @@ def build_database_config(env: dict | None = None) -> tuple[dict, str]:
 
 
 _default_db, APP_MODE = build_database_config()
-DATABASES = {'default': _default_db}
+DATABASES = {DATABASES = {
+    'default': dj_database_url.config(
+        default=os.environ.get('DATABASE_URL'),
+        conn_max_age=600
+    )
+}}
 
 SYNC_NODE_NAME = os.environ.get('SYNC_NODE_NAME', f'{APP_MODE}-node')
 SYNC_REMOTE_URL = os.environ.get('SYNC_REMOTE_URL', '').strip().rstrip('/')
