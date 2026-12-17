@@ -94,23 +94,35 @@
 
     _sqliteReadyPromise = (async () => {
       if (typeof plugin.checkConnectionsConsistency === 'function') {
-        await plugin.checkConnectionsConsistency().catch(() => {});
+        await plugin.checkConnectionsConsistency({ expTargets: [] }).catch(() => {});
       }
-      const connRes = await plugin.isConnection({ database: SQLITE_DB, readonly: false });
-      if (!connRes || !connRes.result) {
-        await plugin.createConnection({
-          database: SQLITE_DB,
-          encrypted: false,
-          mode: 'no-encryption',
-          version: 1,
-          readonly: false,
-        });
+      let isOpen = false;
+      if (typeof plugin.isDBOpen === 'function') {
+        try {
+          const openRes = await plugin.isDBOpen({ database: SQLITE_DB, readonly: false });
+          isOpen = Boolean(openRes && openRes.result);
+        } catch (_) {
+          isOpen = false;
+        }
       }
-      const openRes = await plugin.isDBOpen({ database: SQLITE_DB, readonly: false });
-      if (!openRes || !openRes.result) {
+      if (!isOpen) {
+        try {
+          await plugin.createConnection({
+            database: SQLITE_DB,
+            encrypted: false,
+            mode: 'no-encryption',
+            version: 1,
+            readonly: false,
+          });
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err || '');
+          if (!/already\s+exists/i.test(msg)) {
+            throw err;
+          }
+        }
         await plugin.open({ database: SQLITE_DB, readonly: false });
       }
-      await plugin.execute({ database: SQLITE_DB, statements: SQLITE_SCHEMAS });
+      await plugin.execute({ database: SQLITE_DB, statements: SQLITE_SCHEMAS, transaction: true });
       return plugin;
     })().catch((err) => {
       _sqliteReadyPromise = null;
