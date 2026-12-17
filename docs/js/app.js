@@ -132,7 +132,7 @@
           <form id="login-form">
             <div class="field">
               <label for="login-ident">Email or Phone Number</label>
-              <input type="text" id="login-ident" placeholder="admin@pharmacy.local" autocomplete="username" required autofocus>
+              <input type="text" id="login-ident" placeholder="Enter email or phone" autocomplete="username" required autofocus>
             </div>
             <div class="field">
               <label for="login-pass">Password</label>
@@ -1497,10 +1497,19 @@
 
   async function boot() {
     if ('serviceWorker' in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
       navigator.serviceWorker
-        .register('./sw.js', { scope: './' })
-        .then(() => {
+        .register('./sw.js', { scope: './', updateViaCache: 'none' })
+        .then((reg) => {
           state.swReady = true;
+          reg.update().catch(() => {});
         })
         .catch(() => {});
     }
