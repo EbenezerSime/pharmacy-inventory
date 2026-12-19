@@ -216,6 +216,16 @@
     return Math.round((db - da) / 86400000);
   }
 
+  function isoToLocalDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   // Pure-JS SHA-256 fallback for contexts without crypto.subtle
   function sha256Fallback(ascii) {
     function rightRotate(value, amount) {
@@ -710,16 +720,16 @@
   async function receiveStock(data, user) {
     const productId = Number(data.productId);
     const supplierId = data.supplierId ? Number(data.supplierId) : null;
-    const batchNumber = (data.batchNumber || '').trim();
-    const expiryDate = (data.expiryDate || '').trim();
+    const rawBatch = (data.batchNumber || '').trim();
+    const batchNumber =
+      rawBatch || `STK-${todayISO().replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const expiryDate = (data.expiryDate || '').trim() || addDaysISO(365);
     const quantity = Number(data.quantity);
     const costPrice = Number(data.costPrice || 0);
     const reference = (data.reference || '').trim();
     const notes = (data.notes || '').trim();
 
     if (!productId) throw new Error('Please choose a product.');
-    if (!batchNumber) throw new Error('Batch number is required.');
-    if (!expiryDate) throw new Error('Expiry date is required.');
     if (!data.allowExpired && expiryDate <= todayISO()) {
       throw new Error('Expiry date must be in the future when receiving stock.');
     }
@@ -980,9 +990,39 @@
       });
     }
 
-    const todaySoldUnits = snap.movements
-      .filter((m) => m.movementType === 'SOLD' && m.createdAt.slice(0, 10) === today)
-      .reduce((acc, m) => acc + Math.abs(m.quantityDelta), 0);
+    let todaySoldUnits = 0;
+    let todaySalesAmount = 0;
+    let todayPurchasedUnits = 0;
+    let todayPurchasesAmount = 0;
+    const dailyMap = new Map();
+
+    for (const m of snap.movements) {
+      const dayKey = isoToLocalDate(m.createdAt);
+      if (!dayKey || (m.movementType !== 'SOLD' && m.movementType !== 'RECEIVED')) continue;
+      let entry = dailyMap.get(dayKey);
+      if (!entry) {
+        entry = { date: dayKey, unitsSold: 0, salesAmount: 0, unitsBought: 0, purchaseAmount: 0 };
+        dailyMap.set(dayKey, entry);
+      }
+      const qty = Math.abs(Number(m.quantityDelta || 0));
+      const amt = qty * Number(m.unitPrice || 0);
+      if (m.movementType === 'SOLD') {
+        entry.unitsSold += qty;
+        entry.salesAmount += amt;
+        if (dayKey === today) {
+          todaySoldUnits += qty;
+          todaySalesAmount += amt;
+        }
+      } else {
+        entry.unitsBought += qty;
+        entry.purchaseAmount += amt;
+        if (dayKey === today) {
+          todayPurchasedUnits += qty;
+          todayPurchasesAmount += amt;
+        }
+      }
+    }
+    const dailyMoneyRows = Array.from(dailyMap.values()).sort((a, b) => (b.date > a.date ? 1 : -1));
 
     // Last supplier per product
     const lastSupplierByProduct = new Map();
@@ -1065,6 +1105,10 @@
       totalCostValue: isOwner ? totalCostValue : null,
       potentialProfit: isOwner ? totalRetailValue - totalCostValue : null,
       todaySoldUnits,
+      todaySalesAmount,
+      todayPurchasedUnits,
+      todayPurchasesAmount,
+      dailyMoneyRows,
       stockValueRows,
       lowStockRows,
       expiryRows,

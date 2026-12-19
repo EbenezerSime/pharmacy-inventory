@@ -293,11 +293,14 @@
           <div class="stat-val" style="color:${r.expiredCount + r.expiring30Count ? 'var(--warn)' : 'var(--ok)'};">${r.expiredCount + r.expiring30Count + r.expiring60Count + r.expiring90Count}</div>
           <div class="stat-sub">${r.expiredCount} expired · ${r.expiring30Count} within 30d</div>
         </a>
-        <div class="stat-card">
-          <div class="stat-top"><span class="stat-label">Stock Value (Retail)</span><span class="badge badge-info">Offline Live</span></div>
-          <div class="stat-val">${money(r.totalRetailValue)}</div>
-          <div class="stat-sub">${isOwner() ? `Cost: ${money(r.totalCostValue)} · Profit: ${money(r.potentialProfit)}` : `${r.todaySoldUnits} units dispensed today`}</div>
-        </div>
+        <a href="#report/daily_summary" class="stat-card">
+          <div class="stat-top"><span class="stat-label">Today's Sales &amp; Purchases</span><span class="badge badge-info">Today</span></div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;">
+            <div><div class="muted" style="font-size:11px;">Sold</div><div class="stat-val" style="font-size:21px;">${money(r.todaySalesAmount)}</div></div>
+            <div><div class="muted" style="font-size:11px;">Bought</div><div class="stat-val" style="font-size:21px;">${money(r.todayPurchasesAmount)}</div></div>
+          </div>
+          <div class="stat-sub">${r.todaySoldUnits} units sold &middot; ${r.todayPurchasedUnits} units bought today</div>
+        </a>
       </div>
 
       <div class="grid-2">
@@ -502,13 +505,14 @@
     minExp.setDate(minExp.getDate() + 1);
     const defaultExp = new Date();
     defaultExp.setDate(defaultExp.getDate() + 180);
+    const receivedMvs = state.snap.movements.filter((m) => m.movementType === 'RECEIVED').slice(0, 25);
 
     return `
       <div class="card" style="max-width:760px;">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Receive Supplier Delivery</h2>
-            <div class="cell-sub">Adds a batch with expiry date and cost price into the stock ledger.</div>
+            <h2 class="card-title">Receive Stock</h2>
+            <div class="cell-sub">Updates automatically whenever you stock a product here or in Products &amp; Prices.</div>
           </div>
           <a href="#products" class="btn btn-sm">Add New Product</a>
         </div>
@@ -528,15 +532,44 @@
                 ${suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}
               </select>
             </div>
-            <div class="field"><label for="rec-batch">Batch Number</label><input type="text" id="rec-batch" placeholder="e.g. AMX-2027-01" required></div>
-            <div class="field"><label for="rec-expiry">Expiry Date</label><input type="date" id="rec-expiry" value="${defaultExp.toISOString().slice(0, 10)}" min="${minExp.toISOString().slice(0, 10)}" required></div>
             <div class="field"><label for="rec-qty">Quantity Received</label><input type="number" id="rec-qty" min="1" value="1" required></div>
             <div class="field"><label for="rec-cost">Cost Price per Unit</label><input type="number" id="rec-cost" min="0" step="0.01" value="0.00" required></div>
+            <div class="field"><label for="rec-batch">Batch Number (optional)</label><input type="text" id="rec-batch" placeholder="Auto-generated if left blank"></div>
+            <div class="field"><label for="rec-expiry">Expiry Date</label><input type="date" id="rec-expiry" value="${defaultExp.toISOString().slice(0, 10)}" min="${minExp.toISOString().slice(0, 10)}" required></div>
             <div class="field"><label for="rec-ref">Invoice / Delivery Ref</label><input type="text" id="rec-ref" placeholder="Optional reference"></div>
             <div class="field"><label for="rec-notes">Notes</label><input type="text" id="rec-notes" placeholder="Optional notes"></div>
           </div>
-          <button type="submit" class="btn btn-primary">Record Stock Receipt</button>
+          <button type="submit" class="btn btn-primary">Add to Stock</button>
         </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">Received Stock Log</h2><a href="#batches" class="btn btn-sm">View Batches</a></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Product</th><th>Batch</th><th class="num">Qty</th><th class="num">Unit Cost</th><th class="num">Total Cost</th><th>By</th></tr></thead>
+            <tbody>
+              ${
+                receivedMvs.length
+                  ? receivedMvs
+                      .map((m) => {
+                        const totalCost = Math.abs(Number(m.quantityDelta || 0)) * Number(m.unitPrice || 0);
+                        return `<tr>
+                          <td>${esc(m.createdAt.slice(0, 16).replace('T', ' '))}</td>
+                          <td><a href="#product/${m.productId}" class="cell-title">${esc(m.product ? m.product.name : 'Item')}</a></td>
+                          <td class="mono">${esc(m.batch ? m.batch.batchNumber : '')}</td>
+                          <td class="num"><strong>+${m.quantityDelta}</strong></td>
+                          <td class="num">${money(m.unitPrice)}</td>
+                          <td class="num">${money(totalCost)}</td>
+                          <td>${esc(m.performedByName || '')}</td>
+                        </tr>`;
+                      })
+                      .join('')
+                  : '<tr><td colspan="7" class="empty-state">No received stock entries yet.</td></tr>'
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
   }
@@ -621,10 +654,15 @@
     });
 
     const editTarget = state.editProductId ? state.snap.products.find((p) => p.id === state.editProductId) : null;
+    const suppliers = state.snap.suppliers.filter((s) => s.isActive);
+    const minExp = new Date();
+    minExp.setDate(minExp.getDate() + 1);
+    const defaultExp = new Date();
+    defaultExp.setDate(defaultExp.getDate() + 365);
     const formCard =
       state.showFormModal === 'product'
         ? `<div class="card">
-            <div class="card-header"><h2 class="card-title">${editTarget ? 'Edit Product' : 'Add New Product'}</h2><button type="button" class="btn btn-sm btn-ghost" id="close-modal-btn">Cancel</button></div>
+            <div class="card-header"><h2 class="card-title">${editTarget ? 'Edit &amp; Stock Product' : 'Add &amp; Stock Product'}</h2><button type="button" class="btn btn-sm btn-ghost" id="close-modal-btn">Cancel</button></div>
             <form id="product-form">
               <div class="form-grid">
                 <div class="field"><label>Product / Brand Name</label><input type="text" id="prod-name" value="${esc(editTarget ? editTarget.name : '')}" required></div>
@@ -636,7 +674,17 @@
                 <div class="field"><label>Selling Price</label><input type="number" id="prod-price" min="0" step="0.01" value="${editTarget ? editTarget.sellingPrice : '0.00'}" required></div>
                 <div class="field" style="justify-content:center;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="prod-active" ${!editTarget || editTarget.isActive ? 'checked' : ''}> Active in catalog</label></div>
               </div>
-              <button type="submit" class="btn btn-primary">${editTarget ? 'Save Changes' : 'Create Product'}</button>
+              <div style="margin:12px 0 14px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);">
+                <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Add Stock (Automatically updates Receive Stock)</div>
+                <div class="form-grid">
+                  <div class="field"><label for="prod-stock-qty">Quantity to Stock</label><input type="number" id="prod-stock-qty" min="0" value="0" placeholder="0"></div>
+                  <div class="field"><label for="prod-cost">Cost / Buying Price per Unit</label><input type="number" id="prod-cost" min="0" step="0.01" value="0.00"></div>
+                  <div class="field"><label for="prod-batch">Batch Number (optional)</label><input type="text" id="prod-batch" placeholder="Auto-generated if blank"></div>
+                  <div class="field"><label for="prod-expiry">Expiry Date</label><input type="date" id="prod-expiry" value="${defaultExp.toISOString().slice(0, 10)}" min="${minExp.toISOString().slice(0, 10)}"></div>
+                  <div class="field"><label for="prod-supplier">Supplier (optional)</label><select id="prod-supplier"><option value="">— Select supplier —</option>${suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">${editTarget ? 'Save &amp; Update Stock' : 'Create &amp; Stock Product'}</button>
             </form>
           </div>`
         : '';
@@ -668,7 +716,10 @@
                           <td class="num"><strong>${p.sellableStock}</strong></td>
                           <td class="num">${money(p.sellingPrice)}</td>
                           <td>${badge}</td>
-                          <td style="text-align:right;white-space:nowrap;"><button type="button" class="btn btn-sm edit-product-btn" data-id="${p.id}">Edit</button></td>
+                          <td style="text-align:right;white-space:nowrap;">
+                            <button type="button" class="btn btn-sm btn-primary stock-product-btn" data-id="${p.id}">+ Stock</button>
+                            <button type="button" class="btn btn-sm edit-product-btn" data-id="${p.id}">Edit</button>
+                          </td>
                         </tr>`;
                       })
                       .join('')
@@ -834,7 +885,7 @@
 
   function renderReportsHub() {
     const cards = [
-      ['stock_value', 'Valuation', 'badge-info', 'Current Stock Value', 'Batch quantities, retail value, cost value & profit.'],
+      ['daily_summary', 'Daily Money', 'badge-info', 'Daily Buy & Sell Summary', 'Money spent buying stock and money received from sales per day.'],
       ['low_stock', 'Replenishment', 'badge-warn', 'Low Stock & Out-of-Stock', 'Items at or below reorder threshold with deficit counts.'],
       ['expiry', 'Expiry Risk', 'badge-danger', 'Near-Expiry & Expired', 'Batches expired or expiring within 30, 60, and 90 days.'],
       ['movers', 'Sales Velocity', 'badge-ok', 'Fast & Slow Movers', 'Units sold, daily velocity, and days of stock cover.'],
@@ -859,15 +910,18 @@
 
   function getReportTableData(type) {
     const r = state.reports;
-    if (type === 'stock_value') {
-      const cols = ['Product', 'Category', 'Batch', 'Expiry', 'Qty', 'Price', 'Retail Value'];
-      if (isOwner()) cols.push('Cost Price', 'Cost Value', 'Profit');
-      const rows = r.stockValueRows.map((x) => {
-        const base = [x.product, x.category, x.batchNumber, x.expiryDate, x.quantity, x.sellingPrice.toFixed(2), x.retailValue.toFixed(2)];
-        if (isOwner()) base.push(x.costPrice.toFixed(2), x.costValue.toFixed(2), x.profit.toFixed(2));
-        return base;
-      });
-      return { title: 'Current Stock Value', cols, rows };
+    if (type === 'daily_summary' || type === 'stock_value') {
+      return {
+        title: 'Daily Buy & Sell Summary',
+        cols: ['Date', 'Units Sold', 'Sales Amount (Sold)', 'Units Bought', 'Purchase Amount (Bought)'],
+        rows: r.dailyMoneyRows.map((x) => [
+          x.date,
+          x.unitsSold,
+          x.salesAmount.toFixed(2),
+          x.unitsBought,
+          x.purchaseAmount.toFixed(2),
+        ]),
+      };
     }
     if (type === 'low_stock') {
       return {
@@ -916,7 +970,7 @@
   }
 
   function renderReportDetail() {
-    const type = state.routeParam || 'stock_value';
+    const type = state.routeParam || 'daily_summary';
     const data = getReportTableData(type);
     const filterBar =
       type === 'movers'
@@ -1299,9 +1353,9 @@
             },
             state.user
           );
-          addFlash('success', 'Stock delivery received.');
+          addFlash('success', 'Stock added and Receive Stock updated.');
           await refreshData();
-          navigate('batches');
+          render();
         } catch (err) {
           addFlash('error', err.message);
           render();
@@ -1349,12 +1403,24 @@
         render();
       });
     });
+    document.querySelectorAll('.stock-product-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editProductId = Number(btn.dataset.id);
+        state.showFormModal = 'product';
+        render();
+        const qtyEl = document.getElementById('prod-stock-qty');
+        if (qtyEl) {
+          qtyEl.value = '';
+          qtyEl.focus();
+        }
+      });
+    });
     const prodForm = document.getElementById('product-form');
     if (prodForm) {
       prodForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
-          await DB.saveProduct({
+          const productId = await DB.saveProduct({
             id: state.editProductId,
             name: document.getElementById('prod-name').value,
             genericName: document.getElementById('prod-generic').value,
@@ -1365,9 +1431,25 @@
             sellingPrice: document.getElementById('prod-price').value,
             isActive: document.getElementById('prod-active').checked,
           });
+          const stockQty = parseInt(document.getElementById('prod-stock-qty').value || '0', 10);
+          if (stockQty > 0) {
+            await DB.receiveStock(
+              {
+                productId,
+                supplierId: document.getElementById('prod-supplier').value,
+                batchNumber: document.getElementById('prod-batch').value,
+                expiryDate: document.getElementById('prod-expiry').value,
+                quantity: stockQty,
+                costPrice: document.getElementById('prod-cost').value,
+                reference: 'AUTO-STOCK',
+                notes: 'Stocked from Products',
+              },
+              state.user
+            );
+          }
           state.showFormModal = null;
           state.editProductId = null;
-          addFlash('success', 'Product saved.');
+          addFlash('success', stockQty > 0 ? `Product saved and ${stockQty} units added to Receive Stock.` : 'Product saved.');
           await refreshData();
           render();
         } catch (err) {
