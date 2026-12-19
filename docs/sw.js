@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pharmacy-offline-v8';
+const CACHE_NAME = 'pharmacy-offline-v9';
 const PRECACHE_URLS = [
   './',
   './index.html',

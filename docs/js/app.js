@@ -212,7 +212,6 @@
     const map = {
       dashboard: 'Dashboard',
       sell: 'Sell / Dispense',
-      receive: 'Receive Stock',
       alerts: 'Stock & Expiry Alerts',
       products: 'Products & Prices',
       product: 'Product Details',
@@ -255,13 +254,15 @@
       const sign = m.quantityDelta > 0 ? `+${m.quantityDelta}` : `${m.quantityDelta}`;
       const cls = m.quantityDelta > 0 ? 'in' : 'out';
       const dt = m.createdAt ? m.createdAt.slice(0, 16).replace('T', ' ') : '';
+      const amt = Math.abs(Number(m.quantityDelta || 0)) * Number(m.unitPrice || 0);
+      const amtTag = m.movementType === 'SOLD' && amt > 0 ? ` · ${money(amt)}` : '';
       return `
         <div class="activity-item">
           <div>
             <div class="cell-title">${esc(m.product ? m.product.name : 'Item')} <span class="badge badge-muted" style="margin-left:4px;">${esc(m.movementType)}</span></div>
             <div class="cell-sub">Batch ${esc(m.batch ? m.batch.batchNumber : '')} · ${esc(m.performedByName || '')} · ${esc(dt)}</div>
           </div>
-          <span class="activity-delta ${cls}">${esc(sign)}</span>
+          <span class="activity-delta ${cls}">${esc(sign)}${amtTag}</span>
         </div>`;
     }).join('');
 
@@ -273,7 +274,7 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a href="#sell" class="btn btn-primary">+ Sell / Dispense</a>
-          <a href="#receive" class="btn">+ Receive Stock</a>
+          <a href="#products" class="btn">+ Add / Stock Product</a>
         </div>
       </div>
 
@@ -294,12 +295,9 @@
           <div class="stat-sub">${r.expiredCount} expired · ${r.expiring30Count} within 30d</div>
         </a>
         <a href="#report/daily_summary" class="stat-card">
-          <div class="stat-top"><span class="stat-label">Today's Sales &amp; Purchases</span><span class="badge badge-info">Today</span></div>
-          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;">
-            <div><div class="muted" style="font-size:11px;">Sold</div><div class="stat-val" style="font-size:21px;">${money(r.todaySalesAmount)}</div></div>
-            <div><div class="muted" style="font-size:11px;">Bought</div><div class="stat-val" style="font-size:21px;">${money(r.todayPurchasesAmount)}</div></div>
-          </div>
-          <div class="stat-sub">${r.todaySoldUnits} units sold &middot; ${r.todayPurchasedUnits} units bought today</div>
+          <div class="stat-top"><span class="stat-label">Today's Sales</span><span class="badge badge-info">Today</span></div>
+          <div class="stat-val">${money(r.todaySalesAmount)}</div>
+          <div class="stat-sub">${r.todaySoldUnits} units sold today</div>
         </a>
       </div>
 
@@ -331,9 +329,11 @@
       .join('');
 
     const salesHtml = recentSales
-      .map(
-        (m) => `<div class="activity-item"><div><div class="cell-title">${esc(m.product ? m.product.name : '')}</div><div class="cell-sub">Batch ${esc(m.batch ? m.batch.batchNumber : '')} (Exp ${esc(m.batch ? m.batch.expiryDate : '')}) · ${esc(m.reference || 'Walk-in')} · ${esc(m.createdAt.slice(0, 16).replace('T', ' '))}</div></div><span class="activity-delta out">${m.quantityDelta}</span></div>`
-      )
+      .map((m) => {
+        const qty = Math.abs(Number(m.quantityDelta || 0));
+        const saleAmt = qty * Number(m.unitPrice || 0);
+        return `<div class="activity-item"><div><div class="cell-title">${esc(m.product ? m.product.name : '')}</div><div class="cell-sub">${qty} &times; ${money(m.unitPrice)} · Batch ${esc(m.batch ? m.batch.batchNumber : '')} · ${esc(m.reference || 'Walk-in')} · ${esc(m.createdAt.slice(0, 16).replace('T', ' '))}</div></div><span class="activity-delta out">${money(saleAmt)}</span></div>`;
+      })
       .join('');
 
     return `
@@ -380,7 +380,10 @@
       </div>
 
       <div class="card">
-        <div class="card-header"><h2 class="card-title">Recent Sales</h2></div>
+        <div class="card-header">
+          <h2 class="card-title">Recent Sales</h2>
+          <span class="badge badge-info">Today's Total: ${money(state.reports.todaySalesAmount)}</span>
+        </div>
         <div class="activity-list">${salesHtml || '<div class="empty-state">No sales recorded yet.</div>'}</div>
       </div>
     `;
@@ -497,83 +500,6 @@
     });
   }
 
-  function renderReceive() {
-    const products = state.snap.products.filter((p) => p.isActive);
-    const suppliers = state.snap.suppliers.filter((s) => s.isActive);
-    const preProduct = state.routeParam || '';
-    const minExp = new Date();
-    minExp.setDate(minExp.getDate() + 1);
-    const defaultExp = new Date();
-    defaultExp.setDate(defaultExp.getDate() + 180);
-    const receivedMvs = state.snap.movements.filter((m) => m.movementType === 'RECEIVED').slice(0, 25);
-
-    return `
-      <div class="card" style="max-width:760px;">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Receive Stock</h2>
-            <div class="cell-sub">Updates automatically whenever you stock a product here or in Products &amp; Prices.</div>
-          </div>
-          <a href="#products" class="btn btn-sm">Add New Product</a>
-        </div>
-        <form id="receive-form">
-          <div class="form-grid">
-            <div class="field">
-              <label for="rec-product">Product</label>
-              <select id="rec-product" required>
-                <option value="">— Choose product —</option>
-                ${products.map((p) => `<option value="${p.id}" ${String(p.id) === String(preProduct) ? 'selected' : ''}>${esc(p.name)} (${esc(p.unit)})</option>`).join('')}
-              </select>
-            </div>
-            <div class="field">
-              <label for="rec-supplier">Supplier (optional)</label>
-              <select id="rec-supplier">
-                <option value="">— Select supplier —</option>
-                ${suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="field"><label for="rec-qty">Quantity Received</label><input type="number" id="rec-qty" min="1" value="1" required></div>
-            <div class="field"><label for="rec-cost">Cost Price per Unit</label><input type="number" id="rec-cost" min="0" step="0.01" value="0.00" required></div>
-            <div class="field"><label for="rec-batch">Batch Number (optional)</label><input type="text" id="rec-batch" placeholder="Auto-generated if left blank"></div>
-            <div class="field"><label for="rec-expiry">Expiry Date</label><input type="date" id="rec-expiry" value="${defaultExp.toISOString().slice(0, 10)}" min="${minExp.toISOString().slice(0, 10)}" required></div>
-            <div class="field"><label for="rec-ref">Invoice / Delivery Ref</label><input type="text" id="rec-ref" placeholder="Optional reference"></div>
-            <div class="field"><label for="rec-notes">Notes</label><input type="text" id="rec-notes" placeholder="Optional notes"></div>
-          </div>
-          <button type="submit" class="btn btn-primary">Add to Stock</button>
-        </form>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><h2 class="card-title">Received Stock Log</h2><a href="#batches" class="btn btn-sm">View Batches</a></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Date</th><th>Product</th><th>Batch</th><th class="num">Qty</th><th class="num">Unit Cost</th><th class="num">Total Cost</th><th>By</th></tr></thead>
-            <tbody>
-              ${
-                receivedMvs.length
-                  ? receivedMvs
-                      .map((m) => {
-                        const totalCost = Math.abs(Number(m.quantityDelta || 0)) * Number(m.unitPrice || 0);
-                        return `<tr>
-                          <td>${esc(m.createdAt.slice(0, 16).replace('T', ' '))}</td>
-                          <td><a href="#product/${m.productId}" class="cell-title">${esc(m.product ? m.product.name : 'Item')}</a></td>
-                          <td class="mono">${esc(m.batch ? m.batch.batchNumber : '')}</td>
-                          <td class="num"><strong>+${m.quantityDelta}</strong></td>
-                          <td class="num">${money(m.unitPrice)}</td>
-                          <td class="num">${money(totalCost)}</td>
-                          <td>${esc(m.performedByName || '')}</td>
-                        </tr>`;
-                      })
-                      .join('')
-                  : '<tr><td colspan="7" class="empty-state">No received stock entries yet.</td></tr>'
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  }
-
   function renderAlerts() {
     const r = state.reports;
     return `
@@ -600,7 +526,7 @@
                     <td class="num">${row.reorderLevel}</td>
                     <td>${esc(row.lastSupplier)}</td>
                     <td><span class="badge ${row.status === 'Out of Stock' ? 'badge-danger' : 'badge-warn'}">${esc(row.status)}</span></td>
-                    <td style="text-align:right;"><a href="#receive/${row.productId}" class="btn btn-sm btn-primary">Receive</a></td>
+                    <td style="text-align:right;"><button type="button" class="btn btn-sm btn-primary restock-shortcut-btn" data-id="${row.productId}">+ Stock</button></td>
                   </tr>`
                       )
                       .join('')
@@ -675,7 +601,7 @@
                 <div class="field" style="justify-content:center;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="prod-active" ${!editTarget || editTarget.isActive ? 'checked' : ''}> Active in catalog</label></div>
               </div>
               <div style="margin:12px 0 14px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);">
-                <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Add Stock (Automatically updates Receive Stock)</div>
+                <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Add Stock</div>
                 <div class="form-grid">
                   <div class="field"><label for="prod-stock-qty">Quantity to Stock</label><input type="number" id="prod-stock-qty" min="0" value="0" placeholder="0"></div>
                   <div class="field"><label for="prod-cost">Cost / Buying Price per Unit</label><input type="number" id="prod-cost" min="0" step="0.01" value="0.00"></div>
@@ -746,7 +672,7 @@
           <div class="page-subtitle">${esc(product.genericName || 'No generic name')} · ${esc(product.category)} · ${esc(product.unit)} · Price: ${money(product.sellingPrice)}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a href="#receive/${product.id}" class="btn btn-primary">+ Receive Batch</a>
+          <button type="button" class="btn btn-primary restock-shortcut-btn" data-id="${product.id}">+ Add Stock</button>
           <a href="#products" class="btn">Back</a>
         </div>
       </div>
@@ -823,7 +749,7 @@
               <option value="expiring" ${f === 'expiring' ? 'selected' : ''}>Expired &amp; Expiring (90d)</option>
             </select>
           </div>
-          <a href="#receive" class="btn btn-primary">+ Receive Stock</a>
+          <a href="#products" class="btn btn-primary">+ Stock Product</a>
         </div>
         <div class="table-wrap">
           <table>
@@ -885,7 +811,7 @@
 
   function renderReportsHub() {
     const cards = [
-      ['daily_summary', 'Daily Money', 'badge-info', 'Daily Buy & Sell Summary', 'Money spent buying stock and money received from sales per day.'],
+      ['daily_summary', 'Daily Sales', 'badge-info', 'Daily Sales Summary', 'Total money and units sold per day.'],
       ['low_stock', 'Replenishment', 'badge-warn', 'Low Stock & Out-of-Stock', 'Items at or below reorder threshold with deficit counts.'],
       ['expiry', 'Expiry Risk', 'badge-danger', 'Near-Expiry & Expired', 'Batches expired or expiring within 30, 60, and 90 days.'],
       ['movers', 'Sales Velocity', 'badge-ok', 'Fast & Slow Movers', 'Units sold, daily velocity, and days of stock cover.'],
@@ -912,14 +838,12 @@
     const r = state.reports;
     if (type === 'daily_summary' || type === 'stock_value') {
       return {
-        title: 'Daily Buy & Sell Summary',
-        cols: ['Date', 'Units Sold', 'Sales Amount (Sold)', 'Units Bought', 'Purchase Amount (Bought)'],
+        title: 'Daily Sales Summary',
+        cols: ['Date', 'Units Sold', 'Total Sales Amount'],
         rows: r.dailyMoneyRows.map((x) => [
           x.date,
           x.unitsSold,
           x.salesAmount.toFixed(2),
-          x.unitsBought,
-          x.purchaseAmount.toFixed(2),
         ]),
       };
     }
@@ -955,13 +879,14 @@
     });
     return {
       title: 'Stock Movement History',
-      cols: ['Date', 'Type', 'Product', 'Batch', 'Delta', 'Reference', 'Reason', 'User'],
+      cols: ['Date', 'Type', 'Product', 'Batch', 'Delta', 'Amount', 'Reference', 'Reason', 'User'],
       rows: mvs.map((m) => [
         m.createdAt.slice(0, 16).replace('T', ' '),
         m.movementType,
         m.product ? m.product.name : '',
         m.batch ? m.batch.batchNumber : '',
         m.quantityDelta,
+        (Math.abs(Number(m.quantityDelta || 0)) * Number(m.unitPrice || 0)).toFixed(2),
         m.reference || '',
         m.reason || '',
         m.performedByName || '',
@@ -1194,7 +1119,7 @@
     let bodyHtml = '';
     if (state.route === 'dashboard') bodyHtml = renderDashboard();
     else if (state.route === 'sell') bodyHtml = renderSell();
-    else if (state.route === 'receive') bodyHtml = renderReceive();
+    else if (state.route === 'receive') bodyHtml = renderProducts();
     else if (state.route === 'alerts') bodyHtml = renderAlerts();
     else if (state.route === 'products') bodyHtml = renderProducts();
     else if (state.route === 'product') bodyHtml = renderProductDetail();
@@ -1234,7 +1159,6 @@
             <div class="nav-label">Daily Work</div>
             <a class="nav-link ${active('dashboard')}" href="#dashboard"><span class="nav-link-inner">Dashboard</span></a>
             <a class="nav-link ${active('sell')}" href="#sell"><span class="nav-link-inner">Sell / Dispense</span></a>
-            <a class="nav-link ${active('receive')}" href="#receive"><span class="nav-link-inner">Receive Stock</span></a>
             <a class="nav-link ${active('alerts')}" href="#alerts"><span class="nav-link-inner">Alerts</span>${r.alertBadgeCount ? `<span class="nav-pill">${r.alertBadgeCount}</span>` : ''}</a>
           </div>
           <div class="nav-group">
@@ -1288,8 +1212,8 @@
       <nav class="mobile-bottom-nav">
         <a href="#dashboard" class="mobile-nav-item ${active('dashboard')}"><span>Home</span></a>
         <a href="#sell" class="mobile-nav-item ${active('sell')}"><span>Sell</span></a>
-        <a href="#receive" class="mobile-nav-item ${active('receive')}"><span>Receive</span></a>
         <a href="#products" class="mobile-nav-item ${active('products')}"><span>Stock</span></a>
+        <a href="#batches" class="mobile-nav-item ${active('batches')}"><span>Batches</span></a>
         <a href="#alerts" class="mobile-nav-item ${active('alerts')}"><span>Alerts${r.alertBadgeCount ? ` (${r.alertBadgeCount})` : ''}</span></a>
       </nav>
     `;
@@ -1335,33 +1259,18 @@
 
     if (state.route === 'sell') bindSellEvents();
 
-    const recForm = document.getElementById('receive-form');
-    if (recForm) {
-      recForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          await DB.receiveStock(
-            {
-              productId: document.getElementById('rec-product').value,
-              supplierId: document.getElementById('rec-supplier').value,
-              batchNumber: document.getElementById('rec-batch').value,
-              expiryDate: document.getElementById('rec-expiry').value,
-              quantity: document.getElementById('rec-qty').value,
-              costPrice: document.getElementById('rec-cost').value,
-              reference: document.getElementById('rec-ref').value,
-              notes: document.getElementById('rec-notes').value,
-            },
-            state.user
-          );
-          addFlash('success', 'Stock added and Receive Stock updated.');
-          await refreshData();
-          render();
-        } catch (err) {
-          addFlash('error', err.message);
-          render();
+    document.querySelectorAll('.restock-shortcut-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editProductId = Number(btn.dataset.id);
+        state.showFormModal = 'product';
+        navigate('products');
+        const qtyEl = document.getElementById('prod-stock-qty');
+        if (qtyEl) {
+          qtyEl.value = '';
+          qtyEl.focus();
         }
       });
-    }
+    });
 
     document.querySelectorAll('.writeoff-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1449,7 +1358,7 @@
           }
           state.showFormModal = null;
           state.editProductId = null;
-          addFlash('success', stockQty > 0 ? `Product saved and ${stockQty} units added to Receive Stock.` : 'Product saved.');
+          addFlash('success', stockQty > 0 ? `Product saved and ${stockQty} units stocked.` : 'Product saved.');
           await refreshData();
           render();
         } catch (err) {
